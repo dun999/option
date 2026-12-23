@@ -5,3 +5,7 @@ build/
 contracts/target
 *.tsbuildinfo
 .stellar/
+
+# Local vault exports and plaintext disclosure receipts
+*.option
+receipt.json

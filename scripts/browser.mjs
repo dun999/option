@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
-const origin = process.env.ORIGIN || "http://localhost:3147";
+const origin = process.env.ORIGIN || "http://127.0.0.1:3147";
 const click = (p, name) =>
   p.getByRole("button", { name, exact: true }).last().click();
 const wait = async (p) => {

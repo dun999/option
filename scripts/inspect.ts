@@ -4,7 +4,15 @@ import { strict as assert } from "node:assert";
 import { now } from "../src/protocol";
 import deployment from "../src/deployment.json";
 async function run() {
-  for (const hash of process.argv.slice(2)) {
+  const hashes = process.argv.slice(2);
+  if (
+    !hashes.length ||
+    hashes.some((h) => h !== "oracle" && !/^[a-f0-9]{64}$/i.test(h))
+  )
+    throw Error(
+      "Usage: npm run inspect -- <open-or-settle-transaction-hash> [...]",
+    );
+  for (const hash of hashes) {
     if (hash === "oracle") {
       process.loadEnvFile(".env.local");
       const t = Math.floor(now() / 300) * 300 - 8100;
@@ -24,7 +32,13 @@ async function run() {
       continue;
     }
     const r = await server.getTransaction(hash);
-    assert(r.status === "SUCCESS");
+    if (r.status === "NOT_FOUND")
+      throw Error(
+        "Testnet RPC could not find " +
+          hash +
+          ". Confirm the hash or use a fresh demo if the transaction has aged out.",
+      );
+    assert.equal(r.status, "SUCCESS", "Transaction failed on Testnet");
     const tx = (r.envelopeXdr as any).v1.tx;
     const op =
       tx.operations[0].body.invokeHostFunctionOp.hostFunction.invokeContract;
@@ -55,4 +69,7 @@ async function run() {
     else throw Error("Expected open or settle");
   }
 }
-run();
+run().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import { strict as assert } from "node:assert";
 const b = await chromium.launch({ executablePath: process.env.CHROME });
-const origin = process.env.ORIGIN || "http://localhost:3147";
+const origin = process.env.ORIGIN || "http://127.0.0.1:3147";
 const errors = [];
 try {
   const page = await b.newPage({

@@ -16,7 +16,7 @@ import {
 import { useState } from "react";
 import { Price, Payoff, money } from "./charts";
 import type { Data } from "../markets";
-import { tickers } from "../protocol";
+import { tickers, fmt, units, type Terms } from "../protocol";
 const names =
   "Bitcoin Ethereum Stellar Solana XRP_Ledger Cardano Avalanche Polkadot Chainlink Cosmos Uniswap Dai USD_Coin Tether Euro_Coin Polygon Euro British_Pound Swiss_Franc Canadian_Dollar Mexican_Peso Argentine_Peso Brazilian_Real Thai_Baht Gold".split(
     " ",
@@ -332,7 +332,53 @@ export type Ticket = {
   exposure: string;
   premium: string;
   cap: string;
+  requestedExpiry?: number;
+  requestedQuantity?: string;
 };
+
+// A response starts with the exact quantity and timestamp in the invitation.
+// Editing one field must not reprice the other when the oracle ticks.
+export function responseTicket(
+  { t, expiry }: Terms,
+  spot: number,
+  time: number,
+): Ticket {
+  const i = Number(t[0]);
+  const term = [1, 4, 24, 168, 720].sort(
+    (a, b) =>
+      Math.abs(expiration(i, a, time) - expiry) -
+      Math.abs(expiration(i, b, time) - expiry),
+  )[0];
+  return {
+    i,
+    term,
+    put: t[1] === "1",
+    strike: String(fmt(t[2])),
+    premium: String(fmt(t[4])),
+    cap: String(fmt(t[5])),
+    exposure: String(+(spot * fmt(t[3])).toFixed(6)),
+    requestedExpiry: expiry,
+    requestedQuantity: t[3],
+  };
+}
+export function ticketValues(
+  ticket: Ticket,
+  spot: number,
+  time: number,
+  respond: boolean,
+) {
+  const requested = respond ? ticket.requestedQuantity : undefined;
+  const exposure = requested
+    ? String(+(spot * fmt(requested)).toFixed(6))
+    : ticket.exposure;
+  const quantity =
+    requested ??
+    (spot > 0 && Number.isFinite(+exposure) ? units(+exposure / spot) : "0");
+  const expiry =
+    (respond ? ticket.requestedExpiry : undefined) ??
+    expiration(ticket.i, ticket.term, time);
+  return { exposure, quantity, expiry };
+}
 export function Trade({
   data,
   ticket,
@@ -354,13 +400,19 @@ export function Trade({
   busy: string;
   fresh: boolean;
 }) {
-  const { i, put, term, strike, exposure, premium, cap } = ticket;
+  const { i, put, term, strike, premium, cap } = ticket;
   const [period, P] = useState(24);
   const pts = data.series[tickers[i]] || [],
     prices = pts.slice(-period * 12 - 1).map((x) => x[1]);
   const spot = prices.at(-1) || 0,
     change = (spot / prices[0] - 1) * 100;
-  const qty = +(+exposure / spot).toFixed(6);
+  const { quantity, expiry, exposure } = ticketValues(
+    ticket,
+    spot,
+    time,
+    respond,
+  );
+  const qty = fmt(quantity);
   const live = fresh && allowed(data, i, time),
     inc = 10 ** (Math.floor(Math.log10(spot)) - 2);
   const changeStrike = (n: number) =>
@@ -402,10 +454,14 @@ export function Trade({
           <input
             id={k}
             inputMode="decimal"
-            value={ticket[k]}
+            value={k === "exposure" ? exposure : ticket[k]}
             onChange={(e) => {
               if (/^\d{0,10}(\.\d{0,6})?$/.test(e.target.value))
-                update({ [k]: e.target.value });
+                update(
+                  k === "exposure"
+                    ? { exposure: e.target.value, requestedQuantity: undefined }
+                    : { [k]: e.target.value },
+                );
             }}
           />
           {k === "strike" ? (
@@ -518,17 +574,14 @@ export function Trade({
           <label>
             Expiry{" "}
             <span title="UTC">
-              {new Date(expiration(i, term, time) * 1000)
-                .toUTCString()
-                .slice(5, 22)}{" "}
-              UTC
+              {new Date(expiry * 1000).toUTCString().slice(5, 22)} UTC
             </span>
           </label>
           <div className="terms">
             {[1, 4, 24, 168, 720].map((n) => (
               <button
                 key={n}
-                onClick={() => update({ term: n })}
+                onClick={() => update({ term: n, requestedExpiry: undefined })}
                 className={term === n ? "chosen" : ""}
               >
                 {n < 24 ? n + "H" : n / 24 + "D"}

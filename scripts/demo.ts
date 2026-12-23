@@ -16,10 +16,17 @@ import {
   key,
   now,
   units,
+  fmt,
   type Prove,
 } from "../src/protocol";
 import fs from "node:fs";
 import assert from "node:assert/strict";
+if (!fs.existsSync(".env.local")) {
+  console.error(
+    "Run npm run accounts first to create disposable Testnet keys.",
+  );
+  process.exit(1);
+}
 process.loadEnvFile(".env.local");
 const [buyer, seller, sponsor] = ["BUYER", "SELLER", "SPONSOR"].map((x) =>
   Keypair.fromSecret(process.env[x + "_SECRET"]!),
@@ -38,16 +45,24 @@ const prove: Prove = async (name, w) => {
   return pack(result);
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const exec = async (k: Keypair, op: any) => {
+const exec = async (label: string, k: Keypair, op: any) => {
   const hash = await send(k, op, true);
-  console.log(hash);
+  console.log(label, hash);
   return hash;
 };
 async function run() {
   const kind = process.argv[2] || "call";
-  assert(["call", "put"].includes(kind));
+  assert(
+    ["call", "put"].includes(kind),
+    "Run npm run demo -- call or npm run demo -- put",
+  );
   fs.mkdirSync("build", { recursive: true });
   const path = "build/demo-" + kind + ".json";
+  console.log(
+    "Stellar Testnet · BTC",
+    kind,
+    fs.existsSync(path) ? "· resuming saved demo" : "· new demo",
+  );
   const d = fs.existsSync(path)
     ? JSON.parse(fs.readFileSync(path, "utf8"))
     : {
@@ -66,9 +81,9 @@ async function run() {
       const addr = k.publicKey(),
         n = d.notes[i];
       if (Number(await read(c.balance(addr))) < Number(n.value))
-        await exec(k, c.faucet(addr));
+        await exec("Faucet", k, c.faucet(addr));
       if (!(await read(c.note(commitment(n), nf(n)))))
-        await exec(k, c.deposit(addr, n));
+        await exec("Deposit", k, c.deposit(addr, n));
       assert(await read(c.note(commitment(n), nf(n))));
     }
     const recent = (await read(c.recent())).map(String);
@@ -78,8 +93,8 @@ async function run() {
       deadline: expiry - 5,
       t: [
         "0",
-        process.argv[2] === "put" ? "1" : "0",
-        units(process.argv[2] === "put" ? 52000 : 40000),
+        kind === "put" ? "1" : "0",
+        units(kind === "put" ? 52000 : 40000),
         units(0.025),
         units(100),
         units(500),
@@ -100,7 +115,7 @@ async function run() {
       prepare(sponsor.publicKey(), c.open(bad, s.proof)),
       /Simulation failed/,
     );
-    d.open = await exec(sponsor, c.open(b.proof, s.proof));
+    d.open = await exec("Open", sponsor, c.open(b.proof, s.proof));
     save();
   }
   const { terms } = d,
@@ -119,13 +134,16 @@ async function run() {
       prepare(sponsor.publicKey(), c.settle(bad)),
       /Simulation failed/,
     );
-    console.log("Early settlement rejected. Waiting for oracle interval.");
-    await wait(
-      1000 * (terms.expiry - now() + (process.argv[2] === "put" ? 105 : 45)),
+    console.log("Early settlement rejected.");
+    const checkAt = terms.expiry + (kind === "put" ? 105 : 45);
+    console.log(
+      "Waiting for Reflector. First check at",
+      new Date(checkAt * 1000).toISOString(),
     );
+    await wait(1000 * (checkAt - now()));
   }
   if ((await read(c.status(id))) === 2) {
-    d.settled = "confirmed";
+    d.settled ||= "confirmed";
     const prices = (await read(c.batch(terms.expiry))).map(String);
     d.outputs = d.keys.map((secret: string, i: number) => ({
       secret,
@@ -137,7 +155,11 @@ async function run() {
     for (let attempt = 0; attempt < 40; attempt++) {
       const prices = (await read(c.batch(terms.expiry))).map(String);
       if (BigInt(prices[0]) < 1n << 60n) {
-        console.log("Expiry price", prices[0]);
+        console.log(
+          prices[0] === "0"
+            ? "Missing price, refunding"
+            : "BTC at expiry · $" + fmt(prices[0]),
+        );
         const proof = await settle(prove, terms, prices);
         d.outputs = d.keys.map((secret: string, i: number) => ({
           secret,
@@ -146,7 +168,8 @@ async function run() {
         }));
         assert.deepEqual(proof.s.slice(1, 3), d.outputs.map(commitment));
         d.settled = await exec(
-          process.argv[2] === "put" ? seller : buyer,
+          kind === "put" ? "Settle (seller)" : "Settle (buyer)",
+          kind === "put" ? seller : buyer,
           c.settle(proof),
         );
         save();
@@ -157,16 +180,27 @@ async function run() {
         break;
       }
       if (!attempt || attempt % 6 === 0)
-        await exec(sponsor, c.sample(terms.expiry, 0, 25));
+        await exec("Oracle snapshot", sponsor, c.sample(terms.expiry, 0, 25));
       await wait(12000);
     }
   }
-  assert.equal(await read(c.status(id)), 2);
+  assert.equal(
+    await read(c.status(id)),
+    2,
+    "Settlement pending. Rerun the same demo to resume.",
+  );
+  const total = BigInt(d.outputs[0].value) + BigInt(d.outputs[1].value);
+  assert.equal(total, BigInt(terms.t[4]) + BigInt(terms.t[5]));
+  assert(BigInt(d.outputs[0].value) <= BigInt(terms.t[5]));
   const recent = (await read(c.recent())).map(String);
   for (let i of [0, 1]) {
     const n = d.outputs[i],
       k = accounts[i];
-    console.log("Payout", i, n.value);
+    console.log(
+      i === 0 ? "Buyer payout" : "Seller payout",
+      fmt(n.value),
+      "test USD",
+    );
     if (n.value !== "0" && (await read(c.note(commitment(n), nf(n))))) {
       const proof = await exit(prove, n, recent, k.rawPublicKey());
       await assert.rejects(
@@ -176,14 +210,17 @@ async function run() {
         ),
         /Simulation failed/,
       );
-      await exec(sponsor, c.withdraw(k.publicKey(), proof));
+      await exec("Withdraw", sponsor, c.withdraw(k.publicKey(), proof));
+      assert.equal(await read(c.note(commitment(n), nf(n))), false);
       await assert.rejects(
         prepare(sponsor.publicKey(), c.withdraw(k.publicKey(), proof)),
         /Simulation failed/,
       );
     }
   }
-  console.log("PASS");
+  console.log("PASS ·", kind, "settled ·", fmt(total), "test USD distributed");
+  if ([d.open, d.settled].every((hash) => /^[0-9a-f]{64}$/.test(hash)))
+    console.log("npm run inspect --", d.open, d.settled);
 }
 run()
   .then(() => process.exit(0))

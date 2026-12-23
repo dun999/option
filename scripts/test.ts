@@ -27,7 +27,7 @@ import {
   restore,
   create,
 } from "../src/privacy";
-import { expiration } from "../src/app/widgets";
+import { expiration, responseTicket, ticketValues } from "../src/app/widgets";
 async function test() {
   const vkey = (name: string) =>
     JSON.parse(readFileSync("public/zk/" + name + ".json", "utf8"));
@@ -136,10 +136,39 @@ async function test() {
   const recovered = await restore(a.pass, raw);
   assert.deepEqual((await unpack(recovered.v, message)).offer?.terms, terms);
   await assert.rejects(unpack(a.v, message.slice(0, -3) + "x"));
+  // A seller can cross multiple five-minute boundaries while reviewing a request.
+  const before = Date.parse("2026-12-23T14:24:55Z"),
+    after = before + 12000;
+  const expiry = expiration(0, 1, before);
+  const original = responseTicket({ ...terms, expiry }, 100000, before);
+  const unchanged = ticketValues(original, 101000, after, true);
+  assert.equal(unchanged.expiry, expiry);
+  assert.equal(unchanged.quantity, terms.t[3]);
+  assert.equal(unchanged.exposure, "1010");
+  const resize = ticketValues(
+    { ...original, requestedQuantity: undefined, exposure: "2020" },
+    101000,
+    after,
+    true,
+  );
+  assert.equal(resize.expiry, expiry);
+  assert.equal(resize.quantity, units(0.02));
+  const extend = ticketValues(
+    { ...original, term: 4, requestedExpiry: undefined },
+    101000,
+    after,
+    true,
+  );
+  assert.equal(extend.expiry, expiration(0, 4, after));
+  assert.equal(extend.quantity, terms.t[3]);
+  assert.equal(
+    ticketValues(original, 101000, after, false).expiry,
+    expiration(0, 1, after),
+  );
   const fx = expiration(16, 1, Date.parse("2026-12-25T23:00:00Z"));
   assert.equal(new Date(fx * 1000).getUTCDay(), 1);
   console.log(
-    "PASS – example, conservation, 15 proofs & altered signals, oracle refund, missing feeds, encrypted exchange and recovery, FX weekends.",
+    "PASS – example, conservation, 15 proofs & altered signals, oracle refund, missing feeds, encrypted exchange and recovery, quote stability, FX weekends.",
     elapsed,
     "ms proving",
   );

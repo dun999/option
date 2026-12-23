@@ -27,7 +27,8 @@ import {
   Trade,
   Coin,
   allowed,
-  expiration,
+  responseTicket,
+  ticketValues,
   type Ticket,
 } from "./widgets";
 import { money, Payoff } from "./charts";
@@ -344,14 +345,14 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
     if (!fresh || !allowed(data, ticket.i, Date.now()))
       return E("Price unavailable. Please retry after the next update.");
     run(req ? "Proving collateral" : "Encrypting request", async () => {
-      const { i, term, strike, exposure, premium, cap, put } = ticket;
+      const { i, strike, premium, cap, put } = ticket;
       const spot = data.series[tickers[i]].at(-1)![1];
-      const expiry = expiration(i, term, time);
+      const { expiry, quantity } = ticketValues(ticket, spot, time, !!req);
       const t = [
         String(i),
         String(+put),
         units(+strike),
-        units(+exposure / spot),
+        quantity,
         units(+premium),
         units(+cap),
         "0",
@@ -403,24 +404,11 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
     run("Decrypting", async () => {
       const dataIn = await priv.unpack(v!, code);
       if (dataIn.req) {
-        const { t, expiry } = dataIn.req.terms;
+        const { t } = dataIn.req.terms;
         const i = +t[0],
           price = data.series[tickers[i]]?.at(-1)?.[1];
         if (!price) throw Error("Market unavailable");
-        const term = [1, 4, 24, 168, 720].sort(
-          (a, b) =>
-            Math.abs(expiration(i, a, time) - expiry) -
-            Math.abs(expiration(i, b, time) - expiry),
-        )[0];
-        U({
-          i,
-          term,
-          put: !!+t[1],
-          strike: String(fmt(t[2])),
-          premium: String(fmt(t[4])),
-          cap: String(fmt(t[5])),
-          exposure: String(+(price * fmt(t[3])).toFixed(6)),
-        });
+        U(responseTicket(dataIn.req.terms, price, time));
         J(dataIn.req);
         navigate("Trade");
       } else {
@@ -800,7 +788,10 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
                         <h2>Outbox</h2>
                         <button
                           className="textlink"
-                          onClick={() => navigate("Trade")}
+                          onClick={() => {
+                            J(undefined);
+                            navigate("Trade");
+                          }}
                         >
                           New request
                         </button>
@@ -826,7 +817,10 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
                       <h2>No positions yet</h2>
                       <button
                         className="primary"
-                        onClick={() => navigate("Trade")}
+                        onClick={() => {
+                          J(undefined);
+                          navigate("Trade");
+                        }}
                       >
                         Request a quote
                       </button>

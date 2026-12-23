@@ -4,7 +4,7 @@ import { strict as assert } from "node:assert";
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   const p = await browser.newPage();
-  await p.goto(process.env.ORIGIN || "http://localhost:3147");
+  await p.goto(process.env.ORIGIN || "http://127.0.0.1:3147");
   await p.waitForFunction(() => !!(window as any).snarkjs);
   const n = newNote(units(2000)),
     w = {
