@@ -1,4 +1,5 @@
 "use client";
+import { Prism } from "./glass";
 import {
   Minus,
   Plus,
@@ -136,6 +137,7 @@ export function Discover({
         </div>
       ) : (
         <div className="marketMast prism">
+          <Prism />
           <h1>Markets</h1>
           <p className="feed">
             <em className={live ? "live" : ""} />
@@ -262,23 +264,28 @@ export function Discover({
                     </span>
                     <span>{last ? "$" + money(hi) : "—"}</span>
                   </span>
-                  <svg viewBox="0 0 113 34" className="trend">
+                  <svg viewBox="0 0 113 34" className="trend" style={{ color }}>
                     {chart.length > 1 && (
-                      <polyline
-                        fill="none"
-                        stroke={color}
-                        strokeWidth="1.5"
-                        strokeLinejoin="round"
-                        points={chart
-                          .map(
-                            (p, j) =>
-                              1 +
-                              (j * 111) / (chart.length - 1) +
-                              "," +
-                              (31 - (28 * (p - lo)) / (hi - lo || 1)),
-                          )
-                          .join(" ")}
-                      />
+                      <>
+                        <polyline
+                          id={"spark-" + sym}
+                          pathLength="1"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinejoin="round"
+                          points={chart
+                            .map(
+                              (p, j) =>
+                                1 +
+                                (j * 111) / (chart.length - 1) +
+                                "," +
+                                (31 - (28 * (p - lo)) / (hi - lo || 1)),
+                            )
+                            .join(" ")}
+                        />
+                        <use className="trace" href={"#spark-" + sym} />
+                      </>
                     )}
                   </svg>
                   <span className="go">

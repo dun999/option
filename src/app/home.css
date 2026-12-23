@@ -125,33 +125,6 @@
 .siteFoot {
   padding: 36px var(--pad);
 }
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes enter {
-    from {
-      transform: translateY(9px);
-      opacity: 0;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
-  }
-  .intro > * {
-    animation: enter 0.42s ease-out both;
-  }
-  .intro h1 {
-    animation-delay: 0.04s;
-  }
-  .intro p {
-    animation-delay: 0.08s;
-  }
-  .actions {
-    animation-delay: 0.12s;
-  }
-  .preview {
-    animation: enter 0.4s 0.16s ease-out both;
-  }
-}
 .simHead,
 .demoNumbers,
 .siteFoot,
@@ -431,7 +404,7 @@
   .intro {
     padding: 62px 21px 102px;
   }
-  .intro.prism::before {
+  .intro.prism > .prismArt {
     height: clamp(143px, 40vw, 220px);
   }
   .intro h1 {
@@ -567,80 +540,92 @@
   color: var(--accent);
 }
 .stepsArt {
-  --step: clamp(48px, 5.8vw, 72px);
-  height: calc(2.2 * var(--step));
-  width: calc(3.7 * var(--step));
-  margin: 38px 0 0 3px;
-  display: flex;
-  align-items: flex-end;
-  position: relative;
+  overflow: visible;
 }
-.stepsArt i {
-  position: relative;
+.stepsArt,
+.privacyArt {
   display: block;
-  height: var(--step);
-  width: var(--step);
-  transform: skewY(17deg);
-  border: 1px solid var(--tone);
-  background:
-    linear-gradient(
-      47deg,
-      transparent 20%,
-      color-mix(in srgb, var(--tone) 30%, transparent)
-    ),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 3px,
-      color-mix(in srgb, var(--tone) 9%, transparent) 3px 5px
-    );
-  box-shadow: inset 0 0 18px color-mix(in srgb, var(--tone) 34%, transparent);
-}
-.stepsArt i:first-child {
-  --tone: var(--lilac);
-}
-.stepsArt i:nth-child(2) {
-  --tone: var(--accent);
-  bottom: calc(var(--step) * 0.39);
-}
-.stepsArt i:last-child {
-  --tone: var(--ice);
-  bottom: calc(var(--step) * 0.78);
-}
-.stepsArt i:before,
-.stepsArt i:after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border: 1px solid var(--tone);
-  background: linear-gradient(
-    10deg,
-    color-mix(in srgb, var(--tone) 42%, transparent),
-    transparent
-  );
-}
-.stepsArt i:before {
-  transform-origin: top left;
-  transform: matrix(1, 0, -0.5, 0.31, 0, 0) translateY(-100%);
-  background: linear-gradient(
-    -120deg,
-    color-mix(in srgb, var(--tone) 58%, transparent),
-    color-mix(in srgb, var(--tone) 10%, transparent)
-  );
-}
-.stepsArt i:after {
-  transform-origin: top right;
-  transform: matrix(0.5, -0.31, 0, 1, 0, 0) translateX(100%);
+  width: min(100%, 348px);
+  height: auto;
+  margin: 24px 0 0 -6px;
 }
 .privacyArt {
-  width: min(230px, 70%);
-  margin-top: 30px;
+  width: min(100%, 326px);
+  margin-top: 18px;
+}
+.block,
+.process li > span {
+  --delay: 0s;
+}
+.stepsArt > g:nth-of-type(2) .block,
+.process li:nth-child(2) > span {
+  --delay: 1.6s;
+}
+.stepsArt > g:nth-of-type(3) .block,
+.process li:nth-child(3) > span {
+  --delay: 3.2s;
+}
+.glint {
+  transform: translateX(-150px);
+}
+.process li:first-child > span {
+  color: var(--lilac);
+}
+.process li:last-child > span {
+  color: var(--ice);
 }
 @media (max-width: 740px) {
-  .stepsArt {
-    margin: 26px auto 0;
+  .stepsArt,
+  .privacyArt {
+    width: min(94%, 320px);
+    margin: 22px auto 0;
   }
   .privacyArt {
-    width: 190px;
-    margin: 26px auto 0;
+    width: min(92%, 300px);
+  }
+}
+@keyframes lift {
+  0%,
+  36%,
+  100% {
+    transform: translateY(0);
+  }
+  15% {
+    transform: translateY(-12px);
+  }
+}
+@keyframes glint {
+  0%,
+  3% {
+    transform: translateX(-150px);
+  }
+  33%,
+  100% {
+    transform: translateX(150px);
+  }
+}
+@keyframes numberLight {
+  0%,
+  36%,
+  100% {
+    text-shadow: none;
+  }
+  15% {
+    text-shadow: 0 0 10px currentColor;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .block {
+    animation: lift 4.8s var(--delay) ease-in-out infinite;
+  }
+  .glint {
+    animation: glint 4.8s var(--delay) ease-in-out infinite;
+  }
+  .process li > span {
+    animation: numberLight 4.8s var(--delay) infinite;
+  }
+  .stepsArt:not([data-visible]) :is(.block, .glint),
+  #how:has(.stepsArt:not([data-visible])) .process li > span {
+    animation-play-state: paused;
   }
 }

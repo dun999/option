@@ -4,6 +4,7 @@ import "@fontsource-variable/space-grotesk";
 import "./style.css";
 import "./home.css";
 import "./terminal.css";
+import "./motion.css";
 import Script from "next/script";
 import MarketIcons from "./market-icons";
 export const metadata = {
@@ -17,7 +18,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{if(localStorage.getItem('option.appearance')==='light')document.documentElement.dataset.theme='light'}catch{}",
+              "try{if(localStorage.getItem('option.motion')==='paused')document.documentElement.dataset.motion='paused';if(localStorage.getItem('option.appearance')==='light')document.documentElement.dataset.theme='light'}catch{}",
           }}
         />
       </head>

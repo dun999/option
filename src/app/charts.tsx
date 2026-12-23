@@ -164,6 +164,12 @@ export function Price({
               fill="none"
             />
             <path
+              pathLength="1"
+              key={period}
+              className="trace priceTrace"
+              d={path}
+            />
+            <path
               d={"M" + left + " " + y(curr) + "H" + right}
               stroke={color}
               opacity=".6"

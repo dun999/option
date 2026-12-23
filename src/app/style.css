@@ -390,18 +390,30 @@ input::-webkit-outer-spin-button {
   position: relative;
   isolation: isolate;
 }
-.prism::before {
-  content: "";
+.prism > .prismArt {
+  overflow: hidden;
   pointer-events: none;
   position: absolute;
   z-index: -1;
   inset: auto 0 0;
   height: min(100%, 32vw, 392px);
-  background: url(/prism.webp) center bottom/100% 100% no-repeat;
+
   mix-blend-mode: screen;
 }
-[data-theme="light"] .prism::before {
+[data-theme="light"] .prism > .prismArt {
   mix-blend-mode: normal;
   filter: invert(1) hue-rotate(180deg) brightness(1.1);
   opacity: 0.82;
+}
+
+.prismArt :is(img, canvas) {
+  position: absolute;
+  max-width: none;
+  bottom: 0;
+  right: 0;
+  width: var(--prism-width, 100%);
+  height: var(--prism-height, 100%);
+}
+.prismArt canvas[data-ready] + img {
+  display: none;
 }

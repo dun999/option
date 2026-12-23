@@ -2,6 +2,8 @@
 import {
   Sun,
   Moon,
+  Pause,
+  Play,
   ArrowRight,
   ArrowDown,
   ArrowUpRight,
@@ -9,7 +11,8 @@ import {
   Menu,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { GlassSteps, PrivacyLoop, Prism } from "./glass";
 import { Simulator } from "./simulator";
 import { Discover } from "./widgets";
 
@@ -34,6 +37,32 @@ export function Brand({ go }: { go: () => void }) {
     </button>
   );
 }
+function MotionToggle() {
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    setPaused(document.documentElement.dataset.motion === "paused");
+  }, []);
+  function toggle() {
+    const value = paused ? "running" : "paused";
+    document.documentElement.dataset.motion = value;
+    setPaused(!paused);
+    try {
+      localStorage.setItem("option.motion", value);
+    } catch {}
+  }
+  const label = paused ? "Resume animations" : "Pause animations";
+  return (
+    <button
+      type="button"
+      className="motionToggle"
+      title={label}
+      aria-label={label}
+      onClick={toggle}
+    >
+      {paused ? <Play size={14} /> : <Pause size={14} />}
+    </button>
+  );
+}
 export function Appearance() {
   function toggle() {
     const root = document.documentElement;
@@ -44,16 +73,19 @@ export function Appearance() {
     } catch {}
   }
   return (
-    <button
-      type="button"
-      className="appearance"
-      onClick={toggle}
-      aria-label="Toggle light and dark mode"
-      title="Toggle light and dark mode"
-    >
-      <Sun size={16} />
-      <Moon size={16} />
-    </button>
+    <>
+      <MotionToggle />
+      <button
+        type="button"
+        className="appearance"
+        onClick={toggle}
+        aria-label="Toggle light and dark mode"
+        title="Toggle light and dark mode"
+      >
+        <Sun size={16} />
+        <Moon size={16} />
+      </button>
+    </>
   );
 }
 export function Network() {
@@ -168,6 +200,7 @@ export function Landing({ data, time, fresh, open, select }: Props) {
       </header>
       <main onClick={() => setMenu(false)}>
         <section className="intro prism">
+          <Prism />
           <h1>
             Private options.
             <br /> No liquidations.
@@ -214,11 +247,7 @@ export function Landing({ data, time, fresh, open, select }: Props) {
             <div>
               <span className="kicker">How it works</span>
               <h2>From quote to settlement.</h2>
-              <div className="stepsArt" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </div>
+              <GlassSteps />
             </div>
             <ol className="process">
               {steps.map(([title, copy], i) => (
@@ -242,32 +271,7 @@ export function Landing({ data, time, fresh, open, select }: Props) {
                 Both traders can read the contract terms. Zero-knowledge proofs
                 let the contract check a trade without publishing those terms.
               </p>
-              <svg
-                aria-hidden="true"
-                className="privacyArt"
-                viewBox="0 0 300 150"
-                fill="none"
-              >
-                <defs>
-                  <linearGradient id="rings" x1="0" x2="1" y2="0">
-                    <stop stopColor="var(--lilac)" />
-                    <stop offset=".52" stopColor="var(--accent)" />
-                    <stop offset="1" stopColor="var(--ice)" />
-                  </linearGradient>
-                </defs>
-                <g stroke="url(#rings)" strokeWidth="1.15">
-                  {Array.from({ length: 26 }, (_, i) => (
-                    <ellipse
-                      key={i}
-                      cx={74 + i * 6}
-                      cy="75"
-                      rx={(36 + 18 * Math.cos(i * 0.25)).toFixed(3)}
-                      ry={(64 - 7 * Math.cos(i * 0.51)).toFixed(3)}
-                      transform={`rotate(${(-25 + 12 * Math.cos(i * 0.26)).toFixed(3)} ${74 + i * 6} 75)`}
-                    />
-                  ))}
-                </g>
-              </svg>
+              <PrivacyLoop />
             </div>
             <div className="disclosures">
               <dl>

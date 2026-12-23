@@ -1,4 +1,5 @@
 "use client";
+import { Prism } from "./glass";
 import { useState, useEffect } from "react";
 import {
   ArrowUpRight,
@@ -600,7 +601,8 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
         )}
         {!["Trade", "Discover"].includes(tab) && (
           <div className="screen">
-            <div className="headline marketMast prism">
+            <div className="headline marketMast prism" key={tab}>
+              <Prism />
               <div>
                 <h1>{tab}</h1>
                 <p className="lede">

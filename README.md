@@ -88,11 +88,12 @@ With the production server running on port 3147, use another terminal in the rep
 ```sh
 npx playwright install chromium
 node scripts/layout.mjs
+node scripts/motion.mjs
 npm run bench
 npm run browser
 ```
 
-The layout check covers both routes at 17 widths and needs fresh market data. The benchmark generates and verifies three browser funding proofs. The browser test creates two disposable wallets in isolated Chromium sessions, shields funds, restores both backups, exchanges a quote and opens a real Testnet position. It stops after the portfolios sync. Use the CLI demos above to see settlement and withdrawal in minutes.
+The layout check covers both routes at 17 widths and needs fresh market data. The motion check verifies animation playback, pause and reduced motion. The benchmark generates and verifies three browser funding proofs. The browser test creates two disposable wallets in isolated Chromium sessions, shields funds, restores both backups, exchanges a quote and opens a real Testnet position. It stops after the portfolios sync. Use the CLI demos above to see settlement and withdrawal in minutes.
 
 ## How it works
 

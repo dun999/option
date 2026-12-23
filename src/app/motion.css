@@ -1,0 +1,306 @@
+.motionToggle {
+  width: 27px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.motionToggle:hover {
+  color: var(--ink);
+}
+.motionToggle svg {
+  fill: currentColor;
+  stroke-width: 1.5;
+}
+.trace {
+  fill: none;
+  pointer-events: none;
+  opacity: 0;
+  color: var(--ink);
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-dasharray: 0.092 1.1;
+  stroke-dashoffset: 0.095;
+  stroke-linecap: round;
+}
+@media (prefers-reduced-motion: reduce) {
+  .motionToggle {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The type stays readable as light sweeps along the section rule. */
+  @keyframes refraction {
+    from {
+      background-position: 100% 50%;
+    }
+    to {
+      background-position: 0 50%;
+    }
+  }
+  @keyframes slant {
+    0%,
+    100% {
+      transform: skewX(-23deg);
+    }
+    48% {
+      transform: skewX(22deg);
+    }
+  }
+  @keyframes trace {
+    0% {
+      stroke-dashoffset: 0.095;
+      opacity: 0;
+    }
+    12%,
+    78% {
+      opacity: 0.92;
+    }
+    100% {
+      stroke-dashoffset: -1.005;
+      opacity: 0;
+    }
+  }
+  @keyframes notch {
+    0% {
+      transform: scaleX(0.08);
+    }
+    60% {
+      transform: scaleX(1.1);
+    }
+    100% {
+      transform: scaleX(1);
+    }
+  }
+  @keyframes focusRing {
+    from {
+      transform: scale(0.92);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(1.75);
+      opacity: 0;
+    }
+  }
+  @keyframes turn {
+    from {
+      transform: rotate(-105deg) scale(0.7);
+    }
+    to {
+      transform: rotate(0) scale(1);
+    }
+  }
+  .intro h1,
+  .marketMast h1,
+  .split h2 {
+    background: linear-gradient(
+        110deg,
+        var(--ink) 36%,
+        var(--lilac) 44%,
+        var(--ice) 48%,
+        var(--ink) 51%,
+        var(--accent) 54%,
+        var(--ink) 64%
+      )
+      0 50%/320% 100%;
+    background-clip: text;
+    color: transparent;
+  }
+  .intro h1 {
+    width: fit-content;
+    animation: refraction 1.45s 0.08s cubic-bezier(0.36, 0, 0.26, 1) both;
+  }
+  .marketMast h1 {
+    width: fit-content;
+    animation: refraction 0.9s cubic-bezier(0.36, 0, 0.26, 1) both;
+  }
+  @supports (animation-timeline: view()) {
+    :is(.pageBand, #markets) {
+      view-timeline-name: --band;
+    }
+    :is(.pageBand, #markets)::before {
+      content: "";
+      position: absolute;
+      top: -1px;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(
+          90deg,
+          transparent 31%,
+          var(--lilac) 43%,
+          var(--ice) 49%,
+          var(--accent) 52%,
+          transparent 67%
+        )
+        0 50%/305% 100%;
+      animation: refraction linear both;
+      animation-timeline: --band;
+      animation-range: cover 0% cover 31%;
+    }
+    .split h2 {
+      animation: refraction linear both;
+      animation-timeline: --band;
+      animation-range: cover 6% cover 39%;
+    }
+    .kicker::before {
+      animation: slant ease-in-out both;
+      animation-timeline: --band;
+      animation-range: cover 4% cover 33%;
+    }
+    .simTrace,
+    .preview .trend .trace {
+      animation: trace linear both;
+      animation-timeline: view();
+      animation-range: cover 3% cover 43%;
+    }
+  }
+  .priceTrace {
+    animation: trace 1.25s ease-in-out;
+  }
+  .simPlot:focus-within .simTrace,
+  .simPlot:hover .simTrace,
+  button.listing:is(:hover, :focus-visible) .trace {
+    animation: trace 1.1s ease-in-out;
+    animation-timeline: auto;
+  }
+  .appnav .active::after,
+  .filters .active::after {
+    animation: notch 0.42s cubic-bezier(0.2, 0.72, 0.26, 1);
+  }
+  .appearance svg {
+    animation: turn 0.36s ease-out;
+  }
+  .simToggle,
+  .sides {
+    position: relative;
+  }
+  .simToggle button[aria-pressed="true"],
+  .sides :is(.bull, .bear) {
+    box-shadow: none;
+  }
+  .simToggle::after,
+  .sides::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: -2px;
+    height: 2px;
+    width: 50%;
+    background: var(--ink);
+    transition:
+      transform 0.38s cubic-bezier(0.18, 0.8, 0.2, 1),
+      background-color 0.28s;
+  }
+  .sides::after {
+    background: var(--green);
+  }
+  .sides:has(.bear)::after {
+    background: var(--red);
+  }
+  .simToggle:has(button:last-child[aria-pressed="true"])::after,
+  .sides:has(.bear)::after {
+    transform: translateX(100%);
+  }
+  .simPlot .guide i {
+    transition: box-shadow 0.25s;
+  }
+  .simPlot:has(input:active) .guide i {
+    box-shadow: 0 0 0 10px color-mix(in srgb, currentColor 20%, transparent);
+  }
+  .brand svg,
+  .go svg,
+  .learn svg,
+  .meter i,
+  .sides svg,
+  .faqs svg,
+  .coin {
+    transition: transform 0.36s cubic-bezier(0.17, 0.8, 0.25, 1);
+  }
+  .brand:is(:hover, :focus-visible) svg {
+    transform: rotate(180deg);
+  }
+  .learn:hover svg {
+    transform: translateY(3px);
+  }
+  button.listing:is(:hover, :focus-visible) .go svg {
+    transform: translate(2px, -2px);
+  }
+  button.listing:is(:hover, :focus-visible) .coin {
+    transform: rotate(-9deg) scale(1.075);
+  }
+  button.listing:is(:hover, :focus-visible) .meter i::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 1px solid var(--ink);
+    border-radius: 50%;
+    animation: focusRing 0.9s both;
+  }
+  .sides :is(.bull, .bear) svg {
+    animation: turn 0.34s ease-out;
+  }
+  .faqs summary:hover svg {
+    color: var(--accent);
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .faqs details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      transition:
+        block-size 0.32s ease,
+        content-visibility 0.32s allow-discrete;
+    }
+    .faqs details[open]::details-content {
+      block-size: auto;
+    }
+  }
+  @media (hover: hover) {
+    .stepsArt .block > g {
+      transition:
+        translate 0.36s,
+        filter 0.36s;
+    }
+    #how:has(li:nth-child(1):hover) .stepsArt > g:nth-of-type(1) .block > g,
+    #how:has(li:nth-child(2):hover) .stepsArt > g:nth-of-type(2) .block > g,
+    #how:has(li:nth-child(3):hover) .stepsArt > g:nth-of-type(3) .block > g {
+      translate: 0 -6px;
+      filter: brightness(1.28);
+    }
+    .process h3 {
+      transition: color 0.32s;
+    }
+    .process li:nth-child(1):hover h3 {
+      color: var(--lilac);
+    }
+    .process li:nth-child(2):hover h3 {
+      color: var(--accent);
+    }
+    .process li:nth-child(3):hover h3 {
+      color: var(--ice);
+    }
+  }
+}
+[data-motion="paused"]
+  :is(
+    .intro h1,
+    .marketMast h1,
+    .split h2,
+    .trace,
+    .block,
+    .glint,
+    .process li > span
+  ),
+[data-motion="paused"] .kicker::before,
+[data-motion="paused"] :is(.pageBand, #markets)::before {
+  animation-play-state: paused !important;
+}
+@media (forced-colors: active) {
+  .intro h1,
+  .marketMast h1,
+  .split h2 {
+    background: none;
+    color: CanvasText;
+  }
+}

@@ -176,6 +176,12 @@ export function Simulator({
                     stroke="var(--green)"
                     className="gainLine"
                   />
+                  <path
+                    key={put ? "put" : "call"}
+                    pathLength="1"
+                    className="trace simTrace"
+                    d="M0 184H150L400 24H500"
+                  />
                 </g>
               </g>
             </svg>

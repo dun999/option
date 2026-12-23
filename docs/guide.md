@@ -8,10 +8,13 @@ Run all commands from the repository root. Use disposable Stellar Testnet accoun
 
 - The landing page at `/` previews six markets. Search all 25 by name or ticker, choose a row to simulate a call or put, and drag the expiry price to see the result. **Edit trade** carries the example terms into a seven-day ticket. **Launch app** opens `/market`.
 - The market directory supports asset search, category filters and sorting. Select a market to open its ticket. Trade, private quotes, portfolio and vault are tabs under `/market`. On mobile, **Quotes** opens private quotes.
+- Use the pause button beside the theme switch to stop the moving glass, steps and woven loop. The choice persists across pages and reloads. With reduced motion enabled on your device, the artwork stays still and the button is hidden.
 - The site defaults to dark mode. The theme switch saves your preference in this browser. Fonts and artwork are served locally. The glass wave in `public/prism.webp` can be regenerated with `node scripts/prism.mjs`.
 - The market list, simulator, trade ticket and market picker share one inline SVG sprite in `src/app/market-icons.tsx`. It contains the 16 crypto logos from [Web3 Icons](https://web3icons.io/docs/core/quick-start), eight currency flags from [Circle Flags](https://github.com/HatScripts/circle-flags), and an original gold bullion icon. See [asset credits](../public/market-icons.txt). Using a single sprite avoids sending the selected ticker in an image request.
 - Listed markets without an available price remain visible and disabled. New trade requests require a recent oracle history.
 - Run `node scripts/layout.mjs` against the running server for a read-only browser smoke test. It checks phone and desktop widths, both routes, the mobile menu, the calculator, all 25 market icons, both themes, market data, navigation and the wallet dialog. It needs a fresh price feed and Playwright Chromium. Set CHROME for an existing browser executable or install one with `npx playwright install chromium`.
+
+Run `node scripts/motion.mjs` against the same server to verify the hero, steps, privacy loop and market header. This test checks pause, resume, reload and reduced motion without requiring live prices or wallets.
 
 ## Two-wallet walkthrough
 

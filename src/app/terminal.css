@@ -1326,12 +1326,12 @@ textarea {
   border-bottom: 1px solid var(--rule);
   padding: 40px var(--pad);
 }
-.marketMast.prism:before {
+.marketMast.prism > .prismArt {
   width: 61%;
   height: 100%;
   inset: auto 0 0 auto;
-  background-size: 156% 140%;
-  background-position: right bottom;
+  --prism-width: 156%;
+  --prism-height: 140%;
   mask-image: linear-gradient(to right, transparent, black 54%);
 }
 .marketMast .lede {
@@ -1396,16 +1396,17 @@ textarea {
     gap: 12px;
     padding-block: 25px;
   }
-  .marketMast.prism:before {
+  .marketMast.prism > .prismArt {
     width: 47%;
-    background-size: 186% 101%;
+    --prism-width: 186%;
+    --prism-height: 101%;
     mask-image: linear-gradient(to right, transparent 8%, black 79%);
   }
   .marketMast .lede {
     font-size: 14px;
     max-width: 69%;
   }
-  .screen:not(.directory) .marketMast:before {
+  .screen:not(.directory) .marketMast > .prismArt {
     width: 39%;
     height: 78%;
   }
@@ -1448,7 +1449,7 @@ textarea {
   .marketMast .feed {
     font-size: 11px;
   }
-  .marketMast.prism:before {
+  .marketMast.prism > .prismArt {
     width: 40%;
   }
   .directory .coin {
