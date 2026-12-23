@@ -1,0 +1,137 @@
+import { chromium } from "playwright";
+import { strict as assert } from "node:assert";
+const b = await chromium.launch({ executablePath: process.env.CHROME });
+const origin = process.env.ORIGIN || "http://localhost:3147";
+const errors = [];
+try {
+  const page = await b.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  page.on("pageerror", (e) => errors.push(e.message.slice(0, 100)));
+  page.on("response", (r) => {
+    if (r.status() >= 400) errors.push(r.status() + " " + r.url());
+  });
+  await page.goto(origin);
+  await page.waitForSelector(".intro");
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".preview .listing .last small")
+        ?.textContent.includes("%"),
+    {},
+    { timeout: 22000 },
+  );
+  async function sizes() {
+    for (const width of [
+      320, 360, 375, 390, 414, 480, 585, 700, 768, 825, 900, 980, 1024, 1100,
+      1280, 1440, 1600,
+    ]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.waitForTimeout(80);
+      const r = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        overflow: [
+          ...document.querySelectorAll("h1,h2,button,.listing,.headerInner"),
+        ]
+          .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 3)
+          .map((e) => e.className + ": " + (e.scrollWidth - e.clientWidth)),
+      }));
+      if (r.width > width || r.overflow.length)
+        errors.push({ url: page.url(), width, ...r });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  const click = async (name) =>
+    page
+      .getByRole("button", { name, exact: true })
+      .first()
+      .click({ timeout: 4000 });
+  await click("Toggle light and dark mode");
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await click("Toggle light and dark mode");
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  await sizes();
+  await page.locator("#examplePrice").fill("80");
+  assert.equal(await page.locator(".demoNumbers div b").textContent(), "−$100");
+  await page.locator("#examplePrice").fill("170");
+  assert.equal(await page.locator(".demoNumbers div b").textContent(), "+$400");
+  await click("Put");
+  await page.locator("#examplePrice").fill("50");
+  assert.equal(await page.locator(".demoNumbers div b").textContent(), "+$400");
+  await page.locator("#examplePrice").fill("120");
+  assert.equal(await page.locator(".demoNumbers div b").textContent(), "−$100");
+  await page.locator("#examplePrice").fill("90");
+  assert.equal(await page.locator(".demoNumbers div b").textContent(), "$0");
+  await click("Call");
+  await click("Toggle navigation");
+  await page.locator("nav").getByText("FAQ").click();
+  await page.waitForTimeout(700);
+  await page.locator("#faq details summary").first().click();
+  assert.equal(await page.locator("details[open]").count(), 1);
+  await click("Launch app");
+  await page.waitForSelector(".directory:not(.preview)");
+  assert.equal(page.url(), origin + "/market");
+  const nav = await page.locator(".appnav").boundingBox();
+  assert(nav && nav.y > 700, "Mobile navigation should sit below the content");
+  const logos = page.locator(".directory button.listing .coin use");
+  assert.equal(await logos.count(), 25);
+  assert.equal(
+    await logos.evaluateAll(
+      (items) => new Set(items.map((x) => x.getAttribute("href"))).size,
+    ),
+    25,
+  );
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll(".listing .coin use")).every(
+      (el) => el.getBBox().width > 0,
+    ),
+  );
+  await sizes();
+  await click("Forex");
+  await page.locator("input[type=search]").fill("euro");
+  await page.locator("select").selectOption({ label: "Top gainers" });
+  assert(
+    await page
+      .locator(".assetName")
+      .first()
+      .innerText()
+      .then((s) => s.includes("EUR")),
+  );
+  await page.locator("button.listing").first().click();
+  assert.equal(page.url(), origin + "/market#trade");
+  await click("Put");
+  assert(await page.locator(".bear").count());
+  await sizes();
+  await page.goBack();
+  await page.waitForTimeout(250);
+  assert(await page.locator(".directory").isVisible());
+  await click("Portfolio");
+  await sizes();
+  await click("Quotes");
+  await sizes();
+  await click("Vault");
+  await sizes();
+  await click("Connect wallet");
+  assert(await page.locator("input[type=password]").isVisible());
+  await page.keyboard.press("Escape");
+  await click("Option home");
+  assert.equal(page.url(), origin + "/");
+  await click("Start trading");
+  assert.equal(page.url(), origin + "/market#trade");
+  await click("Option home");
+  await page.locator(".preview input[type=search]").fill("stellar");
+  await click("Preview XLM/USD");
+  await click("Edit XLM trade");
+  assert((await page.locator(".ticker").innerText()).includes("XLM"));
+  await page.goto(origin + "/market");
+  await page.waitForSelector(".feed .live");
+  console.log(
+    "URL routing, menu, FAQ, feed, filters, chart, wallet, viewport checks done",
+    errors,
+  );
+  assert.deepEqual(errors, []);
+} finally {
+  await b.close();
+}

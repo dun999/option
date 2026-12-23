@@ -1,0 +1,58 @@
+import { server, calls, read, send } from "../src/chain";
+import { Keypair, scValToNative, Address } from "@stellar/stellar-sdk";
+import { strict as assert } from "node:assert";
+import { now } from "../src/protocol";
+import deployment from "../src/deployment.json";
+async function run() {
+  for (const hash of process.argv.slice(2)) {
+    if (hash === "oracle") {
+      process.loadEnvFile(".env.local");
+      const t = Math.floor(now() / 300) * 300 - 8100;
+      const sponsor = Keypair.fromSecret(process.env.SPONSOR_SECRET!);
+      const hash = await send(sponsor, calls.sample(t, 0, 25));
+      const px = (await read(calls.batch(t))).map(BigInt);
+      console.log(
+        "Archived batch",
+        hash,
+        t,
+        "BTC",
+        String(px[0]),
+        "MATIC",
+        String(px[15]),
+      );
+      assert(px[0] > 0n && px[15] === 0n);
+      continue;
+    }
+    const r = await server.getTransaction(hash);
+    assert(r.status === "SUCCESS");
+    const tx = (r.envelopeXdr as any).v1.tx;
+    const op =
+      tx.operations[0].body.invokeHostFunctionOp.hostFunction.invokeContract;
+    assert.equal(
+      Address.fromScAddress(op.contractAddress).toString(),
+      deployment.id,
+    );
+    const method = String(op.functionName);
+    const args = op.args.map((x: any) => scValToNative(x));
+    const shape = args.map((x: any) =>
+      Array.isArray(x) ? x.length + " scalars" : x.length + " bytes",
+    );
+    console.log(hash, r.ledger, method, shape);
+    if (method === "open") {
+      assert.deepEqual(shape, [
+        "256 bytes",
+        "10 scalars",
+        "256 bytes",
+        "10 scalars",
+      ]);
+      assert.equal(args[1][0], args[3][0]);
+      assert.equal(args[1][3], args[3][3]);
+      assert.equal(args[1][4], args[3][4]);
+      assert.equal(args[1][5], 0n);
+      assert.equal(args[3][5], 1n);
+    } else if (method === "settle")
+      assert.deepEqual(shape, ["256 bytes", "5 scalars"]);
+    else throw Error("Expected open or settle");
+  }
+}
+run();

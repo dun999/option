@@ -1,0 +1,193 @@
+import { Keypair } from "@stellar/stellar-sdk";
+import { groth16 } from "snarkjs";
+import { read, calls as c, send, prepare } from "../src/chain";
+import {
+  payoutSalt,
+  newNote,
+  commitment,
+  nf,
+  pack,
+  exit,
+  settle,
+  tradeId,
+  outcome,
+  fund,
+  random,
+  key,
+  now,
+  units,
+  type Prove,
+} from "../src/protocol";
+import fs from "node:fs";
+import assert from "node:assert/strict";
+process.loadEnvFile(".env.local");
+const [buyer, seller, sponsor] = ["BUYER", "SELLER", "SPONSOR"].map((x) =>
+  Keypair.fromSecret(process.env[x + "_SECRET"]!),
+);
+const prove: Prove = async (name, w) => {
+  const start = Date.now();
+  const result = await groth16.fullProve(
+    w,
+    "public/zk/" + name + ".wasm",
+    "public/zk/" + name + ".zkey",
+    undefined,
+    undefined,
+    { singleThread: true },
+  );
+  console.log(name, Date.now() - start, "ms");
+  return pack(result);
+};
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const exec = async (k: Keypair, op: any) => {
+  const hash = await send(k, op, true);
+  console.log(hash);
+  return hash;
+};
+async function run() {
+  const kind = process.argv[2] || "call";
+  assert(["call", "put"].includes(kind));
+  fs.mkdirSync("build", { recursive: true });
+  const path = "build/demo-" + kind + ".json";
+  const d = fs.existsSync(path)
+    ? JSON.parse(fs.readFileSync(path, "utf8"))
+    : {
+        notes: [newNote(units(2000)), newNote(units(2000))],
+        keys: [random(), random()],
+      };
+  function save() {
+    fs.writeFileSync(path, JSON.stringify(d), { mode: 0o600 });
+  }
+  save();
+  const accounts = [buyer, seller];
+  if (d.terms && !d.open && (await read(c.status(tradeId(d.terms)))))
+    d.open = "confirmed";
+  if (!d.open) {
+    for (const [i, k] of accounts.entries()) {
+      const addr = k.publicKey(),
+        n = d.notes[i];
+      if (Number(await read(c.balance(addr))) < Number(n.value))
+        await exec(k, c.faucet(addr));
+      if (!(await read(c.note(commitment(n), nf(n)))))
+        await exec(k, c.deposit(addr, n));
+      assert(await read(c.note(commitment(n), nf(n))));
+    }
+    const recent = (await read(c.recent())).map(String);
+    const expiry = Math.ceil((now() + 80) / 300) * 300;
+    d.terms = {
+      expiry,
+      deadline: expiry - 5,
+      t: [
+        "0",
+        process.argv[2] === "put" ? "1" : "0",
+        units(process.argv[2] === "put" ? 52000 : 40000),
+        units(0.025),
+        units(100),
+        units(500),
+        ...d.keys.map(key),
+        random(),
+      ],
+    };
+    console.log("Expiry", new Date(expiry * 1000));
+    const [b, s] = await Promise.all(
+      d.notes.map((n: any, i: number) => fund(prove, d.terms, i, n, recent)),
+    );
+    d.change = [b.change, s.change];
+    d.openArgs = [b.proof, s.proof];
+    save();
+    const bad = structuredClone(b.proof);
+    bad.s[2] = "10";
+    await assert.rejects(
+      prepare(sponsor.publicKey(), c.open(bad, s.proof)),
+      /Simulation failed/,
+    );
+    d.open = await exec(sponsor, c.open(b.proof, s.proof));
+    save();
+  }
+  const { terms } = d,
+    id = tradeId(terms);
+  await assert.rejects(
+    prepare(sponsor.publicKey(), c.open(d.openArgs[0], d.openArgs[1])),
+    /Simulation failed/,
+  );
+  console.log("Replay rejected");
+  if (now() < terms.expiry) {
+    const bad = {
+      p: "0".repeat(512),
+      s: [id, "1", "2", String(terms.expiry), String(terms.deadline)],
+    };
+    await assert.rejects(
+      prepare(sponsor.publicKey(), c.settle(bad)),
+      /Simulation failed/,
+    );
+    console.log("Early settlement rejected. Waiting for oracle interval.");
+    await wait(
+      1000 * (terms.expiry - now() + (process.argv[2] === "put" ? 105 : 45)),
+    );
+  }
+  if ((await read(c.status(id))) === 2) {
+    d.settled = "confirmed";
+    const prices = (await read(c.batch(terms.expiry))).map(String);
+    d.outputs = d.keys.map((secret: string, i: number) => ({
+      secret,
+      value: outcome(terms, prices[0], i),
+      salt: payoutSalt(terms),
+    }));
+  }
+  if (!d.settled) {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const prices = (await read(c.batch(terms.expiry))).map(String);
+      if (BigInt(prices[0]) < 1n << 60n) {
+        console.log("Expiry price", prices[0]);
+        const proof = await settle(prove, terms, prices);
+        d.outputs = d.keys.map((secret: string, i: number) => ({
+          secret,
+          value: outcome(terms, prices[0], i),
+          salt: payoutSalt(terms),
+        }));
+        assert.deepEqual(proof.s.slice(1, 3), d.outputs.map(commitment));
+        d.settled = await exec(
+          process.argv[2] === "put" ? seller : buyer,
+          c.settle(proof),
+        );
+        save();
+        await assert.rejects(
+          prepare(sponsor.publicKey(), c.settle(proof)),
+          /Simulation failed/,
+        );
+        break;
+      }
+      if (!attempt || attempt % 6 === 0)
+        await exec(sponsor, c.sample(terms.expiry, 0, 25));
+      await wait(12000);
+    }
+  }
+  assert.equal(await read(c.status(id)), 2);
+  const recent = (await read(c.recent())).map(String);
+  for (let i of [0, 1]) {
+    const n = d.outputs[i],
+      k = accounts[i];
+    console.log("Payout", i, n.value);
+    if (n.value !== "0" && (await read(c.note(commitment(n), nf(n))))) {
+      const proof = await exit(prove, n, recent, k.rawPublicKey());
+      await assert.rejects(
+        prepare(
+          sponsor.publicKey(),
+          c.withdraw(accounts[1 - i].publicKey(), proof),
+        ),
+        /Simulation failed/,
+      );
+      await exec(sponsor, c.withdraw(k.publicKey(), proof));
+      await assert.rejects(
+        prepare(sponsor.publicKey(), c.withdraw(k.publicKey(), proof)),
+        /Simulation failed/,
+      );
+    }
+  }
+  console.log("PASS");
+}
+run()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e.message, e.stack?.split("\n").slice(-4));
+    process.exit(1);
+  });

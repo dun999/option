@@ -1,0 +1,646 @@
+.hamburger {
+  display: none;
+}
+.landing main,
+.siteFoot {
+  margin: auto;
+  width: var(--wrap);
+  border-inline: 1px solid var(--rule);
+}
+.landing main section {
+  position: relative;
+  scroll-margin-top: 79px;
+}
+.intro {
+  text-align: center;
+  padding: 78px 20px 120px;
+}
+.intro h1 {
+  font-size: clamp(56px, 5.6vw, 76px);
+  line-height: 1.02;
+  letter-spacing: -0.053em;
+  margin: 0 auto 22px;
+  text-wrap: balance;
+}
+.intro p,
+.split p,
+.disclosures dd {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.6;
+  letter-spacing: -0.013em;
+}
+.intro p {
+  max-width: 536px;
+  margin: auto;
+  text-wrap: balance;
+}
+.actions {
+  gap: 10px;
+  justify-content: center;
+  margin-top: 32px;
+}
+.intro .learn {
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+}
+.intro .learn:hover {
+  background: var(--pale);
+}
+.intro .primary svg {
+  transition: transform 0.18s;
+}
+.intro .primary:hover svg {
+  transform: translateX(3px);
+}
+#markets,
+.pageBand,
+.siteFoot {
+  border-top: 1px solid var(--rule);
+}
+#markets {
+  background: var(--surface);
+}
+.pageBand {
+  padding-inline: clamp(30px, 5vw, 76px);
+}
+.split {
+  display: grid;
+  grid-template-columns: 40% minmax(0, 1fr);
+  gap: 9%;
+  padding-block: clamp(64px, 6.4vw, 108px);
+}
+.kicker {
+  margin-bottom: 18px;
+  font-size: 14px;
+}
+.split h2 {
+  font-size: clamp(40px, 4.4vw, 56px);
+  line-height: 1.06;
+  letter-spacing: -0.052em;
+  text-wrap: balance;
+}
+.split p {
+  margin-top: 18px;
+}
+.simulator small {
+  line-height: 1.55;
+  margin-top: 13px;
+}
+.exampleTerms {
+  margin: 22px 0;
+}
+.exampleTerms div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-block-start: 1px solid var(--rule);
+  padding: 10px 0;
+}
+.exampleTerms dt {
+  color: var(--muted);
+}
+.exampleTerms dd {
+  font: 13px var(--mono);
+}
+.disclosures dl > div {
+  padding: 22px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.disclosures dl > div:first-child {
+  padding-top: 0;
+}
+.disclosures dt {
+  font: 500 20px var(--display);
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+.disclosures p {
+  font-size: 14px;
+}
+.experiment {
+  min-width: 0;
+  align-self: center;
+}
+.siteFoot {
+  padding: 36px var(--pad);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes enter {
+    from {
+      transform: translateY(9px);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+  .intro > * {
+    animation: enter 0.42s ease-out both;
+  }
+  .intro h1 {
+    animation-delay: 0.04s;
+  }
+  .intro p {
+    animation-delay: 0.08s;
+  }
+  .actions {
+    animation-delay: 0.12s;
+  }
+  .preview {
+    animation: enter 0.4s 0.16s ease-out both;
+  }
+}
+.simHead,
+.demoNumbers,
+.siteFoot,
+.faqs summary {
+  justify-content: space-between;
+}
+.simHead {
+  border-bottom: 1px solid var(--rule);
+}
+.simHead h3 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 54px;
+}
+.simHead h3 > span:last-child {
+  color: var(--muted);
+  font-weight: 425;
+}
+.simHead .coin {
+  width: 29px;
+  height: 29px;
+  margin-right: 10px;
+}
+.simToggle {
+  display: flex;
+  align-self: stretch;
+}
+.simToggle button {
+  min-width: 70px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.simToggle button[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: 0 2px var(--ink);
+}
+.demoNumbers {
+  font-size: 14px;
+  color: var(--muted);
+  padding: 28px 0 16px;
+}
+.demoNumbers div {
+  text-align: right;
+}
+.demoNumbers strong,
+.demoNumbers b {
+  display: block;
+  color: var(--ink);
+  font-size: 35px;
+  font-weight: 540;
+  letter-spacing: -0.047em;
+  margin-top: 6px;
+}
+.simPlot {
+  position: relative;
+  margin: 8px 18px 34px 60px;
+  height: clamp(180px, 16vw, 272px);
+}
+.simGrid,
+.simGrid svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.simPlot input {
+  position: absolute;
+  inset: 0 -8px;
+  width: calc(100% + 16px);
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.simPlot:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 5px;
+}
+.axisLabel,
+.axisPrices {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.axisLabel {
+  position: absolute;
+  left: -60px;
+  transform: translateY(-50%);
+}
+.axisPrices {
+  display: flex;
+  justify-content: space-between;
+  position: absolute;
+  width: 100%;
+  top: calc(100% + 12px);
+}
+.axisPrices span {
+  display: flex;
+  width: 0;
+  justify-content: center;
+}
+.guide {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-left: 1px dashed currentColor;
+}
+.guide i {
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  box-shadow: 0 0 0 6px color-mix(in srgb, currentColor 15%, transparent);
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  position: absolute;
+  left: -0.5px;
+  transform: translate(-50%, -50%);
+}
+.guide i:before,
+.guide i:after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 2px;
+  width: 0;
+  height: 0;
+  border: 4px solid transparent;
+}
+.guide i:before {
+  left: -18px;
+  border-right-color: currentColor;
+}
+.guide i:after {
+  right: -18px;
+  border-left-color: currentColor;
+}
+.process li {
+  display: flex;
+  gap: 32px;
+  padding-block: 28px;
+  border-bottom: 1px solid var(--rule);
+}
+.process li:first-child {
+  padding-top: 0;
+}
+.process li:last-child,
+.faqs details:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.process li > span {
+  font: 13px var(--mono);
+  color: var(--ink);
+  padding-top: 5px;
+}
+.process h3,
+.faqs summary {
+  font-size: 23px;
+  font-weight: 515;
+  letter-spacing: -0.04em;
+}
+.process p,
+.faqs p {
+  font-size: 16px;
+  margin-top: 8px;
+}
+.faqs details {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 21px;
+}
+.faqs details:first-child {
+  padding-top: 7px;
+}
+.faqs summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 20px;
+}
+.faqs summary::-webkit-details-marker {
+  display: none;
+}
+.faqs svg {
+  flex: none;
+}
+.faqs details[open] svg {
+  transform: rotate(45deg);
+  color: var(--ink);
+}
+.faqs p {
+  margin-top: 16px;
+}
+.siteFoot {
+  padding-block: 38px;
+}
+.siteFoot span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.siteFoot > button:last-child {
+  gap: 8px;
+}
+
+@media (max-width: 940px) {
+  .landing main section {
+    scroll-margin-top: 68px;
+  }
+  .intro {
+    padding-block: 65px 98px;
+  }
+  .split {
+    gap: 5%;
+  }
+  .split h2 {
+    font-size: 40px;
+  }
+  .split p,
+  .disclosures dd {
+    font-size: 15px;
+  }
+  .axisLabel,
+  .axisPrices {
+    font-size: 10px;
+  }
+  .simPlot {
+    margin-left: 44px;
+  }
+  .axisLabel {
+    left: -44px;
+  }
+  .demoNumbers strong,
+  .demoNumbers b {
+    font-size: 27px;
+  }
+}
+@media (max-width: 815px) {
+  .hamburger {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 40px;
+  }
+  .hamburger svg {
+    width: 20px;
+  }
+  .landing nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    padding: 9px 18px 14px;
+    z-index: 2;
+    border-block: 1px solid var(--rule);
+    background: var(--bg);
+    height: auto;
+  }
+  .landing nav.show {
+    display: block;
+  }
+  .landing nav button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    height: 46px;
+    font-size: 16px;
+  }
+}
+@media (max-width: 740px) {
+  .landing main,
+  .siteFoot {
+    width: 100%;
+    border-inline: 0;
+  }
+  .intro {
+    padding: 62px 21px 102px;
+  }
+  .intro.prism::before {
+    height: clamp(143px, 40vw, 220px);
+  }
+  .intro h1 {
+    font-size: clamp(39px, 11.4vw, 56px);
+    letter-spacing: -0.04em;
+    max-width: 510px;
+    margin: 0 auto 20px;
+  }
+  .intro p {
+    max-width: 430px;
+    line-height: 1.56;
+    text-wrap: balance;
+  }
+  .actions {
+    margin-top: 32px;
+  }
+  .actions button {
+    padding: 0 16px;
+    height: 42px;
+  }
+  .landing main section {
+    scroll-margin-top: 70px;
+  }
+  .pageBand {
+    padding-inline: 22px;
+  }
+  .split {
+    grid-template-columns: 1fr;
+    gap: 36px;
+    padding-block: 56px;
+  }
+  .kicker {
+    margin-bottom: 12px;
+  }
+  .split h2 {
+    font-size: 36px;
+    text-wrap: pretty;
+  }
+  .siteFoot {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 20px;
+    padding: 25px var(--pad);
+  }
+  .siteFoot span {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .siteFoot > button:last-child {
+    justify-self: end;
+  }
+  .simPlot {
+    height: 170px;
+  }
+  .simHead h3 {
+    font-size: 17px;
+  }
+  .simToggle button {
+    min-width: 55px;
+  }
+  .demoNumbers {
+    padding: 22px 0 10px;
+    font-size: 13px;
+  }
+  .process li {
+    gap: 19px;
+    padding: 22px 0;
+  }
+  .process h3 {
+    font-size: 20px;
+  }
+  .faqs summary {
+    font-size: 17px;
+  }
+  .faqs details {
+    padding-block: 18px;
+  }
+}
+
+@media (max-width: 365px) {
+  .intro {
+    padding: 50px 15px 86px;
+  }
+  .intro h1 {
+    font-size: 36px;
+  }
+  .intro p {
+    font-size: 15px;
+  }
+  .actions button {
+    font-size: 13px;
+    padding: 0 13px;
+  }
+  .pageBand {
+    padding-inline: 16px;
+  }
+  .demoNumbers strong,
+  .demoNumbers b {
+    font-size: 23px;
+  }
+  .axisLabel,
+  .axisPrices {
+    font-size: 9px;
+  }
+}
+/* Section dividers and the two quiet illustrations below the simulator. */
+.kicker {
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 500;
+}
+.kicker:before {
+  content: "";
+  width: 22px;
+  height: 13px;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 2px,
+    transparent 2px 5px
+  );
+  transform: skewX(-23deg);
+}
+#how {
+  background: var(--surface);
+}
+#how .split,
+#privacy .split {
+  align-items: center;
+}
+.process li > span {
+  color: var(--accent);
+}
+.stepsArt {
+  --step: clamp(48px, 5.8vw, 72px);
+  height: calc(2.2 * var(--step));
+  width: calc(3.7 * var(--step));
+  margin: 38px 0 0 3px;
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+}
+.stepsArt i {
+  position: relative;
+  display: block;
+  height: var(--step);
+  width: var(--step);
+  transform: skewY(17deg);
+  border: 1px solid var(--tone);
+  background:
+    linear-gradient(
+      47deg,
+      transparent 20%,
+      color-mix(in srgb, var(--tone) 30%, transparent)
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 3px,
+      color-mix(in srgb, var(--tone) 9%, transparent) 3px 5px
+    );
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--tone) 34%, transparent);
+}
+.stepsArt i:first-child {
+  --tone: var(--lilac);
+}
+.stepsArt i:nth-child(2) {
+  --tone: var(--accent);
+  bottom: calc(var(--step) * 0.39);
+}
+.stepsArt i:last-child {
+  --tone: var(--ice);
+  bottom: calc(var(--step) * 0.78);
+}
+.stepsArt i:before,
+.stepsArt i:after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--tone);
+  background: linear-gradient(
+    10deg,
+    color-mix(in srgb, var(--tone) 42%, transparent),
+    transparent
+  );
+}
+.stepsArt i:before {
+  transform-origin: top left;
+  transform: matrix(1, 0, -0.5, 0.31, 0, 0) translateY(-100%);
+  background: linear-gradient(
+    -120deg,
+    color-mix(in srgb, var(--tone) 58%, transparent),
+    color-mix(in srgb, var(--tone) 10%, transparent)
+  );
+}
+.stepsArt i:after {
+  transform-origin: top right;
+  transform: matrix(0.5, -0.31, 0, 1, 0, 0) translateX(100%);
+}
+.privacyArt {
+  width: min(230px, 70%);
+  margin-top: 30px;
+}
+@media (max-width: 740px) {
+  .stepsArt {
+    margin: 26px auto 0;
+  }
+  .privacyArt {
+    width: 190px;
+    margin: 26px auto 0;
+  }
+}

@@ -1,0 +1,7 @@
+node_modules/
+.next/
+build/
+.env*
+contracts/target
+*.tsbuildinfo
+.stellar/
