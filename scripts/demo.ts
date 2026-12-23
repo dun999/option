@@ -1,6 +1,6 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { groth16 } from "snarkjs";
-import { read, calls as c, send, prepare } from "../src/chain";
+import { read as readOnce, calls as c, send, prepare } from "../src/chain";
 import {
   payoutSalt,
   newNote,
@@ -45,6 +45,28 @@ const prove: Prove = async (name, w) => {
   return pack(result);
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const networkFailure = /fetch failed|ECONNRESET|ETIMEDOUT|timeout/i;
+// Retry only read-only RPC requests. A failed send needs an on-chain status check.
+async function read(op: Parameters<typeof readOnce>[0]) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await readOnce(op);
+    } catch (error) {
+      if (
+        attempt >= 2 ||
+        !(error instanceof Error) ||
+        !networkFailure.test(error.message)
+      )
+        throw error;
+      console.warn(
+        "Testnet RPC read interrupted. Retrying",
+        attempt + 1,
+        "of 2.",
+      );
+      await wait(500 * 2 ** attempt);
+    }
+  }
+}
 const exec = async (label: string, k: Keypair, op: any) => {
   const hash = await send(k, op, true);
   console.log(label, hash);
@@ -225,6 +247,13 @@ async function run() {
 run()
   .then(() => process.exit(0))
   .catch((e) => {
-    console.error(e.message, e.stack?.split("\n").slice(-4));
+    console.error(e.message);
+    if (
+      networkFailure.test(e.message) ||
+      /confirmation pending/i.test(e.message)
+    )
+      console.error(
+        "Check Testnet connectivity, then rerun this command in the same folder to resume.",
+      );
     process.exit(1);
   });
