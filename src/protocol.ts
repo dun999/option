@@ -1,3 +1,4 @@
+import type { CircuitSignals } from "snarkjs";
 import { poseidon1, poseidon2, poseidon3, poseidon6 } from "poseidon-lite";
 export const tickers =
   "BTC ETH XLM SOL XRP ADA AVAX DOT LINK ATOM UNI DAI USDC USDT EURC MATIC EUR GBP CHF CAD MXN ARS BRL THB XAU".split(
@@ -12,7 +13,7 @@ export type Note = { secret: string; salt: string; value: string };
 export type Proof = { p: string; s: string[] };
 export type Prove = (
   name: string,
-  witness: Record<string, unknown>,
+  witness: CircuitSignals,
 ) => Promise<Proof>;
 export const hex = (b: Uint8Array) =>
   Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");

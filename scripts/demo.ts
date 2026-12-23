@@ -45,12 +45,14 @@ const prove: Prove = async (name, w) => {
   return pack(result);
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const networkFailure = /fetch failed|ECONNRESET|ETIMEDOUT|timeout/i;
+// The SDK also reports a failed account lookup as "Account not found".
+const networkFailure =
+  /fetch failed|ECONNRESET|ETIMEDOUT|timeout|^Account not found:/i;
 // Retry only read-only RPC requests. A failed send needs an on-chain status check.
-async function read(op: Parameters<typeof readOnce>[0]) {
+async function retryRead<T>(rpc: () => Promise<T>) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await readOnce(op);
+      return await rpc();
     } catch (error) {
       if (
         attempt >= 2 ||
@@ -67,6 +69,10 @@ async function read(op: Parameters<typeof readOnce>[0]) {
     }
   }
 }
+const read = (op: Parameters<typeof readOnce>[0]) =>
+  retryRead(() => readOnce(op));
+const simulate = (op: Parameters<typeof prepare>[1]) =>
+  retryRead(() => prepare(sponsor.publicKey(), op));
 const exec = async (label: string, k: Keypair, op: any) => {
   const hash = await send(k, op, true);
   console.log(label, hash);
@@ -133,17 +139,14 @@ async function run() {
     save();
     const bad = structuredClone(b.proof);
     bad.s[2] = "10";
-    await assert.rejects(
-      prepare(sponsor.publicKey(), c.open(bad, s.proof)),
-      /Simulation failed/,
-    );
+    await assert.rejects(simulate(c.open(bad, s.proof)), /Simulation failed/);
     d.open = await exec("Open", sponsor, c.open(b.proof, s.proof));
     save();
   }
   const { terms } = d,
     id = tradeId(terms);
   await assert.rejects(
-    prepare(sponsor.publicKey(), c.open(d.openArgs[0], d.openArgs[1])),
+    simulate(c.open(d.openArgs[0], d.openArgs[1])),
     /Simulation failed/,
   );
   console.log("Replay rejected");
@@ -152,10 +155,7 @@ async function run() {
       p: "0".repeat(512),
       s: [id, "1", "2", String(terms.expiry), String(terms.deadline)],
     };
-    await assert.rejects(
-      prepare(sponsor.publicKey(), c.settle(bad)),
-      /Simulation failed/,
-    );
+    await assert.rejects(simulate(c.settle(bad)), /Simulation failed/);
     console.log("Early settlement rejected.");
     const checkAt = terms.expiry + (kind === "put" ? 105 : 45);
     console.log(
@@ -195,10 +195,7 @@ async function run() {
           c.settle(proof),
         );
         save();
-        await assert.rejects(
-          prepare(sponsor.publicKey(), c.settle(proof)),
-          /Simulation failed/,
-        );
+        await assert.rejects(simulate(c.settle(proof)), /Simulation failed/);
         break;
       }
       if (!attempt || attempt % 6 === 0)
@@ -226,16 +223,13 @@ async function run() {
     if (n.value !== "0" && (await read(c.note(commitment(n), nf(n))))) {
       const proof = await exit(prove, n, recent, k.rawPublicKey());
       await assert.rejects(
-        prepare(
-          sponsor.publicKey(),
-          c.withdraw(accounts[1 - i].publicKey(), proof),
-        ),
+        simulate(c.withdraw(accounts[1 - i].publicKey(), proof)),
         /Simulation failed/,
       );
       await exec("Withdraw", sponsor, c.withdraw(k.publicKey(), proof));
       assert.equal(await read(c.note(commitment(n), nf(n))), false);
       await assert.rejects(
-        prepare(sponsor.publicKey(), c.withdraw(k.publicKey(), proof)),
+        simulate(c.withdraw(k.publicKey(), proof)),
         /Simulation failed/,
       );
     }
@@ -253,7 +247,7 @@ run()
       /confirmation pending/i.test(e.message)
     )
       console.error(
-        "Check Testnet connectivity, then rerun this command in the same folder to resume.",
+        "Check Testnet connectivity and funding with npm run accounts, then rerun this command in the same folder to resume.",
       );
     process.exit(1);
   });
