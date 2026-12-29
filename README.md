@@ -1,120 +1,159 @@
 # Option
 
-**Trade a capped call or put on Stellar Testnet without publishing the asset, strike, size or premium.** The buyer pays up front. The seller locks the maximum payout. Neither side can be liquidated.
+**Option lets two people trade a capped call or put on Stellar Testnet without publishing the asset, direction, strike, quantity or premium.** The buyer pays a premium up front. The seller locks the largest possible payout. Stellar checks both payments and the final payout using zero-knowledge proofs.
 
-[Run locally](#run-locally) · [Verify a trade](#verify-a-trade) · [Testnet evidence](VERIFICATION.md) · [Soroban contract](https://lab.stellar.org/r/testnet/contract/CAALPLRMJWGU6S6FJEHIVCXE67VD7RKMX6DNDNZCKYRMZZ33CX2W7UTM)
+[How to run](#how-to-run) · [Verify a trade](#verify-a-trade) · [How it works](#how-it-works) · [What is simulated or unfinished](#what-is-simulated-or-unfinished)
 
-## Why keep an option private?
+## Who it’s for
 
-Suppose a miner needs to sell BTC next month to pay for electricity. The miner buys a put that pays if BTC ends below $45,000. The seller needs to know how much BTC the miner wants to protect and at what price. If the miner’s wallet is public, other dealers could use those details when pricing the miner’s next trade.
+Option is for buyers who want protection against a price move and sellers willing to provide it. The two parties find each other independently and negotiate by sharing private codes.
 
-**With Option, only the buyer and their chosen seller need the terms.** They exchange a quote privately. Stellar uses zero-knowledge proofs to check that both sides funded the trade and that the payout is correct. The trade instructions don’t reveal whether the buyer chose a call or a put.
+For example, a miner needs to sell BTC next month to pay for electricity. A **put** pays if BTC finishes below an agreed price, called the strike. A **call** pays if it finishes above the strike. Publishing the miner’s strike and trade size could give other dealers an advantage when pricing the next trade. With Option, the miner sends a private request to a chosen dealer and reviews the reply before accepting.
 
-### Evidence from options markets
+## Verify a trade
 
-- **Some traders hide order size.** [Anand and Chakravarty (2007)](https://doi.org/10.1017/S0022109000002234) found evidence that options traders split orders into smaller trades to blend in with other activity.
-- **Trading patterns carry information.** [Researchers studying Bitcoin options on Deribit](https://arxiv.org/abs/2109.02776) found that groups of trades revealed expectations about Bitcoin’s direction. A single put could be a hedge or a bet.
-- **Private quotes exist today.** [GRVT](https://github.com/gravity-technologies/api-spec/blob/aa323858ecd4fcb031a2e74bca1a98b454a05576/artifacts/apidocs/schemas/trade.md) leaves trades negotiated through private quote requests out of its public feed.
-- **Creating an option can expose its terms.** On Opyn, a [public record](https://github.com/opynfinance/GammaProtocol/blob/master/contracts/core/Controller.sol#L153-L160) links a wallet and quantity to a [token that lists the strike and option type](https://github.com/opynfinance/GammaProtocol/blob/master/contracts/core/Otoken.sol#L20-L36).
+**Network** · Stellar Testnet, using valueless test USD issued inside the contract.
 
-**Privacy has limits.** The expiry, deadlines, funding roles and transaction times remain public. Deposits and withdrawals reveal wallets and amounts, which can help observers link trades in a small pool. Anyone with a request code can read its terms.
+**Soroban contract ID** · [`CAALPLRMJWGU6S6FJEHIVCXE67VD7RKMX6DNDNZCKYRMZZ33CX2W7UTM`](https://lab.stellar.org/r/testnet/contract/CAALPLRMJWGU6S6FJEHIVCXE67VD7RKMX6DNDNZCKYRMZZ33CX2W7UTM)
 
-## Run locally
+[Deployment transaction](https://stellar.expert/explorer/testnet/tx/f19cc11be76f6b9f91f1e42af51f2b164a315eb88af94ddfd82b206016b61c17) · [Contract ID used by the app](src/deployment.json) · [Recorded Testnet results](VERIFICATION.md#fresh-clone-checks)
 
-Install **Node.js** and **npm**. Tested on Linux with Node 22.23.2 and 24.22.3. The preview needs no wallet, API key, Rust installation or Testnet funding. If you already have the source, open the folder containing `package.json` and start at `npm ci`.
+These Testnet trades ran on **23 December 2026**. Open any transaction below and check that it succeeded on the contract above. The first three columns of links show ledger numbers. The last two show amounts in test USD. We disclosed the terms of these demo trades so you can check the math.
+
+| Recorded trade | Open | Record prices | Settle | Buyer withdrawal | Seller withdrawal |
+| --- | --- | --- | --- | --- | --- |
+| BTC put | [6402470](https://stellar.expert/explorer/testnet/tx/79960e1cd78a063e44a300528fb03d7c80c076565849f713e336bb64c9aeb5d7) | [6402530](https://stellar.expert/explorer/testnet/tx/fbf6fba4aec3d5cbf26e75d8681e49a0345c9cd9391894b59efba9e767169965) | [6402534](https://stellar.expert/explorer/testnet/tx/a282ab5fae53b24ffff9cf801c3e9d47e9b8ff8819c869d1959e93bd4c0ba73f) | [132.181902](https://stellar.expert/explorer/testnet/tx/4f6f3afcf9af1d0274f9337726189d9f76e09444c99ae96f3091d0151ef84403) | [467.818098](https://stellar.expert/explorer/testnet/tx/c69b60c00d6f1056260fb46b97c64d00d74058ae9fcd092b9da62276fd0382a3) |
+| BTC call | [6402412](https://stellar.expert/explorer/testnet/tx/df75e40f7af7c48fcb83aec7a33b3e6bf547f15f6ca3212f2acebaac15994e7b) | [6402458](https://stellar.expert/explorer/testnet/tx/532e585d6d08df47bb2e93a7369d4e213621778291b93cfd7e760d484128fe4b) | [6402462](https://stellar.expert/explorer/testnet/tx/05eaa9c76ab6315b3759aa5531a7faeb9320ce1c74d03187cde3584b78a48c6d) | [168.659167](https://stellar.expert/explorer/testnet/tx/6863f30d508e40831748c9ebd5f60c97945a5ece3bb83cc42a02b66f58143e2e) | [431.340833](https://stellar.expert/explorer/testnet/tx/44cf8b0c2b140c18136d98bc039a4bcecd156926ef3541c4609eef347243e92f) |
+
+**Check the put by hand.** The buyer paid 100 test USD for protection on 0.025 BTC at a strike of 52,000 USD. The seller put up 500 test USD. BTC finished at 46,712.723898 USD. The payout was `(52,000 − 46,712.723898) × 0.025`, rounded down to 132.181902 test USD. The buyer gained **32.181902** after the premium. The seller withdrew the remaining **467.818098**. Together they withdrew exactly **600**.
+
+After installing dependencies below, you can also check the put’s opening and settlement from the terminal. This command reads public transactions and needs no wallet.
+
+```sh
+npm run inspect -- 79960e1cd78a063e44a300528fb03d7c80c076565849f713e336bb64c9aeb5d7 a282ab5fae53b24ffff9cf801c3e9d47e9b8ff8819c869d1959e93bd4c0ba73f
+```
+
+Expect `open` with two 256-byte proofs and `settle` with one. The [inspection script](scripts/inspect.ts) also checks the contract ID and transaction status. Testnet history can expire. [Run a fresh trade](#run-a-live-trade-in-the-terminal) to get new hashes.
+
+## How to run
+
+| Goal | Command after installation | What you need |
+| --- | --- | --- |
+| Explore the app and payoff calculator | `npm run preview` | A browser. No keys or wallet. |
+| Open, settle and withdraw on Stellar Testnet | `npm run accounts` then `npm run demo -- put` | Network access to Stellar Testnet, Friendbot and Reflector. |
+| Try both sides without sending a transaction | `npm run browser:offline` | The running preview and [Chromium](#browser-checks). |
+
+### Run locally
+
+Install **Node.js 24** with npm, or use Node.js 22.12 or later in the 22.x series. Tested on Linux with Node 22.23.2 and 24.22.3. The contract and proving files are included. You can run the demo without Rust, Stellar CLI or a separate deployment.
+
+**Get the source.** If you received a ZIP, extract it and open a terminal in the `option` folder containing `package.json`. If you have GitHub access, you can clone the repository instead.
 
 ```sh
 git clone https://github.com/dun999/option.git
 cd option
+```
+
+**Start the demo.** Run these commands in the project folder. No environment variables are required.
+
+```sh
 npm ci
 npm run preview
 ```
 
-Wait for **Ready**, then open [http://127.0.0.1:3147](http://127.0.0.1:3147). Keep the terminal running.
+Wait for **Ready**. Keep the terminal running and open [http://127.0.0.1:3147](http://127.0.0.1:3147).
 
-1. Open **Payoff simulator** and select **Put**.
+1. Scroll to **Payoff simulator** and choose **Put**.
 2. Drag the expiry price all the way left. The buyer’s net result should be **+$400**. Drag it all the way right to see **−$100**.
-3. Choose **Edit BTC trade** to change the strike, premium or payout cap. Browse [Markets](http://127.0.0.1:3147/market) to try another asset.
+3. Select **Edit BTC trade** to change the strike, premium or payout cap. Browse [Markets](http://127.0.0.1:3147/market) to try another asset.
 
-The app uses saved prices when live data is unavailable. You can still explore the calculator and ticket. Sending a quote requires a recent price. Press `Ctrl+C` to stop the server. To restart without rebuilding, run `npm start -- -H 127.0.0.1 -p 3147`.
+Press `Ctrl+C` to stop the preview. To restart without rebuilding, run `npm start -- -H 127.0.0.1 -p 3147`.
 
 ![Option trade ticket with the BTC price, capped payoff curve, break-even and maximum loss](docs/trade.png)
 
 [Landing page](docs/landing.png) · [Mobile markets](docs/markets-mobile.png) · [Two-wallet guide](docs/guide.md#two-wallet-walkthrough)
 
-### Check the code offline
-
-After `npm ci`, run this from the project folder. No server or accounts are needed.
-
-```sh
-npm run check
-```
-
-This checks formatting and TypeScript, runs the tests, then builds the app. The tests cover 16 proofs, 500 payout cases, encrypted quotes, recovery, interrupted submissions and missing prices. For a quick check without generating proofs or building the app, run `npm run test:unit`. See the [code map](docs/guide.md#code-map) for the files behind each step.
-
-## Verify a trade
-
-**Stellar Testnet only.** The contract uses valueless test USD. In this [recorded BTC put](VERIFICATION.md#fresh-clone-checks), the buyer paid $100 and received $132.18 at expiry, a net gain of $32.18. The seller received the remaining $467.82. See [how the payout works](docs/guide.md#economics).
-
 ### Run a live trade in the terminal
 
-After `npm ci`, run these commands from the project folder. Leave the web server and keeper stopped. You need access to Stellar Testnet, Friendbot and the Reflector price feed.
+After `npm ci`, stop the preview and any running keeper. Run these commands from the project folder. The terminal demo handles both sides and records the expiry price itself.
 
 ```sh
 npm run accounts
 npm run demo -- put
 ```
 
-- `npm run accounts` creates disposable buyer, seller and fee sponsor keys in `.env.local` (ignored by Git) and requests test XLM. The script sets `BUYER_SECRET`, `SELLER_SECRET` and `SPONSOR_SECRET` automatically and reuses them on later runs. Keep this file and `build/demo-*.json` private.
-- Allow **3–9 minutes** for the demo. It opens a BTC put, waits for the expiry price, settles and withdraws the payouts. Look for `PASS · put settled · 600 test USD distributed`. Run the printed `npm run inspect` command to check the public transactions.
-- For a call, run `npm run demo -- call` after the put finishes. Run one trade at a time.
+1. Account setup creates three disposable Testnet accounts and requests test XLM from Friendbot. The fee sponsor pays transaction fees. No personal wallet is required.
+2. Allow **3–9 minutes** under normal network conditions. The script claims test USD, funds the trade, opens a BTC put, waits for expiry, records prices, settles and withdraws the payouts.
+3. Look for `PASS · put settled · 600 test USD distributed`. Copy the printed `npm run inspect` command to verify the new transactions. The split depends on BTC at expiry.
+4. To try a call, run `npm run demo -- call` after the put finishes. Run one trade at a time.
 
-| Recorded Testnet run | Opening | Settlement |
+The script saves its progress in `build/demo-put.json` or `build/demo-call.json`. If interrupted, keep that file and rerun the same command in the same folder. A completed demo rechecks the saved position. To start a new trade of the same type, first confirm both withdrawals and move the completed file somewhere private.
+
+### Environment variables
+
+**The preview, public transaction check and offline tests require no secrets.** For the live demo, `npm run accounts` creates `.env.local` if absent and reuses it on later runs. Let the script generate the keys. Keep `.env.local`, demo state files and vault backups private.
+
+| Variable | Used by | Setup |
 | --- | --- | --- |
-| BTC call | [Two funding proofs](https://stellar.expert/explorer/testnet/tx/df75e40f7af7c48fcb83aec7a33b3e6bf547f15f6ca3212f2acebaac15994e7b) | [Buyer settled](https://stellar.expert/explorer/testnet/tx/05eaa9c76ab6315b3759aa5531a7faeb9320ce1c74d03187cde3584b78a48c6d) |
-| BTC put | [Two funding proofs](https://stellar.expert/explorer/testnet/tx/79960e1cd78a063e44a300528fb03d7c80c076565849f713e336bb64c9aeb5d7) | [Seller settled](https://stellar.expert/explorer/testnet/tx/a282ab5fae53b24ffff9cf801c3e9d47e9b8ff8819c869d1959e93bd4c0ba73f) |
-
-The [verification report](VERIFICATION.md) lists oracle snapshots, withdrawals, measured proof times and checks still outstanding. Testnet history can expire. A fresh demo generates new hashes.
+| `BUYER_SECRET`, `SELLER_SECRET` | The terminal demo’s two trading accounts | Generated by `npm run accounts` |
+| `SPONSOR_SECRET` | The terminal demo, browser fee relay and price keeper | Generated by `npm run accounts`. Restart the preview after setup. |
+| `CHROME` | Browser checks only | Optional path to an installed Chromium executable |
+| `ORIGIN` | Browser checks only | Optional app URL, defaults to `http://127.0.0.1:3147` |
 
 ### Trade with two browser wallets
 
-Stop any running preview first. Run `npm run accounts` to set up the fee sponsor, then `npm run preview` so the server loads `.env.local`. In a second terminal in the same folder, run `npm run keeper` and leave it running through expiry to record the price.
+For a live browser trade, stop the terminal demo and any running preview. In terminal one, run `npm run accounts` and then `npm run preview`. In terminal two, from the same folder, run `npm run keeper`. The keeper records prices at expiry. Leave both terminals running and keep the fee relay local.
 
-Open the app in two separate browser profiles. In each, select **Connect wallet** and **Create local Testnet wallet**. These wallets are separate from the terminal demo accounts. Follow the [two-wallet walkthrough](docs/guide.md#two-wallet-walkthrough). Browser trades start at a one-hour expiry. Keep the relay on your own machine.
+Open the app in two **separate browser profiles**. In each, select **Launch app → Connect wallet**, enter a passphrase of at least 10 characters and choose **Create local Testnet wallet**. These wallets are separate from the terminal demo accounts. Claim test USD, shield 1,000 in each profile and follow the [two-wallet walkthrough](docs/guide.md#two-wallet-walkthrough). The shortest browser expiry is one hour.
 
-<details>
-<summary>Optional browser checks</summary>
+### Browser checks
 
-
-With `npm run preview` running, open a second terminal in the same folder. Install Chromium once or set `CHROME` to the path of an existing Chromium executable.
+With the preview running, open another terminal in the project folder. Install Chromium once or set `CHROME` to the path of an existing Chromium executable.
 
 ```sh
 npx playwright install chromium
-node scripts/layout.mjs --offline
-node scripts/motion.mjs
-npm run bench
 npm run browser:offline
 ```
 
-The layout check simulates a price feed outage at 17 widths. The motion and benchmark scripts test animation controls and verify three browser-generated funding proofs.
+Look for `PASS · offline browser trade with simulated ledger`. The test restores two wallets, exchanges an encrypted quote, generates both funding proofs, opens a simulated position and checks that both wallets recover it after a reload.
 
-`npm run browser:offline` restores two disposable test wallets, exchanges an encrypted quote, generates both funding proofs and checks both portfolios. It simulates the price feed, Stellar reads and relay receipt. It sends no transactions.
+<details>
+<summary>More checks for developers</summary>
 
-For a **live** price check, run `node scripts/layout.mjs` without the flag. With a funded sponsor and live prices, `npm run browser` creates two disposable wallets, tests backup recovery, exchanges a quote and opens a Testnet position. It stops after both portfolios sync. Use the terminal demo to see settlement and withdrawals. Finish any terminal demo before using the same sponsor in the browser.
+- `npm run test:unit` runs the fast offline regression tests. `npm run check` checks formatting and TypeScript, runs the unit and proof suites, then builds the app. Stop the preview first. The proof suite covers 16 proofs, 500 payout cases, encrypted quotes, recovery and missing prices. See the [code map](docs/guide.md#code-map).
+- With the preview running, `node scripts/layout.mjs --offline` simulates a price feed outage and checks both routes at 17 widths. `node scripts/motion.mjs` tests motion controls. `npm run bench` generates and verifies three funding proofs in the browser.
+- For a live feed check, run `node scripts/layout.mjs` without the flag. With a funded sponsor and live prices, `npm run browser` creates two disposable wallets, tests recovery and opens a **real Testnet position**. It stops after both portfolios sync. Use the terminal demo to see settlement and withdrawals.
 
 </details>
 
 ## How it works
 
-| Step | What runs | Code |
-| --- | --- | --- |
-| Shield | The vault records a commitment to a funded note. A nullifier prevents a second spend. | [Vault](contracts/src/vault.rs) |
-| Negotiate | The buyer shares a request privately. The seller replies with an encrypted offer and a funding proof. | [Quote and vault encryption](src/privacy.ts) |
-| Open | Soroban verifies both Groth16 proofs with BN254 host functions. It locks the premium and cap in one transaction. | [Engine](contracts/src/lib.rs) · [Verifier](contracts/src/verifier.rs) · [Circuits](circuits) |
-| Settle | Either party proves the payoff against a shared batch of 25 Reflector observations. If a price is still missing after two hours, either party can prove a refund. | [Oracle](contracts/src/oracle.rs) · [Payoff](src/protocol.ts) |
-| Withdraw | Each party proves ownership of a note and binds the withdrawal to a Stellar address. | [Exit circuit](circuits/exit.circom) · [Fee relay](src/server/relay.ts) |
+1. **Fund both sides.** Each trader deposits test USD into the [vault](contracts/src/vault.rs). The contract records a commitment, a public identifier for a private balance called a note. It also tracks which notes have been spent without publishing the note secrets.
+2. **Agree on terms.** The buyer sends a request code over a trusted channel. The seller replies with an [encrypted offer](src/privacy.ts) and proof of collateral. The buyer reviews the final terms and proves they can pay the premium.
+3. **Open together.** The [Soroban contract](contracts/src/lib.rs) checks both [funding proofs](contracts/src/verifier.rs) in one transaction. Both sides fund the position up front, so neither faces a margin call.
+4. **Settle at expiry.** The [oracle registry](contracts/src/oracle.rs) requests prices for all 25 markets from Reflector. Either trader can prove the [payout](src/protocol.ts) against the shared batch without revealing the selected market. If that price is still missing after two hours, either side can prove a refund.
+5. **Withdraw independently.** Each trader can withdraw their own payout. The [withdrawal proof](circuits/exit.circom) binds the payment to the chosen Stellar address.
 
-All four contract components share [one Testnet deployment](src/deployment.json). The browser generates proofs locally. Share request codes only with the intended counterparty.
+The browser generates proofs locally. The [fee relay](src/server/relay.ts) submits the public proof data. The vault, options engine, proof verifier and oracle registry share one deployment. See [the payout rules](docs/guide.md#economics) and [implementation guide](docs/guide.md#implementation).
+
+## What is simulated or unfinished
+
+| Part | Current behavior |
+| --- | --- |
+| Testnet trading | The live demo calls the deployed contract. Test USD is an internal credit with no monetary value. There is no mainnet trading or real asset delivery. |
+| Simulator and prices | The slider calculates hypothetical results. The app can display [saved prices](src/history.json) during outages. New requests require recent live data. Markets without a usable price stay disabled. |
+| Offline browser test | `npm run browser:offline` uses the [simulated ledger](scripts/browser-fixture.ts). It supplies test balances, prices, Stellar reads and opening confirmations. Encryption and browser proof generation run locally. No transaction is broadcast. |
+| Finding a counterparty | Traders exchange codes themselves. There is no order book, automatic matching or automatic pricing. |
+| Remaining validation | Local browser wallets were tested. Freighter signing and a full two-hour live oracle outage remain untested. Refunds were checked with local proofs. The prototype uses a development trusted setup and has no independent security audit. |
+
+**Privacy has limits.** Anyone with a request code can read its terms. Share it only with the intended seller. Expiry, deadlines, funding roles and transaction times are public. Deposits and withdrawals reveal wallets and amounts. Sparse activity can make trades linkable. The fee relay and RPC providers can see network metadata.
+
+## Why keep an option private?
+
+- **Some traders hide order size.** [Anand and Chakravarty (2007)](https://doi.org/10.1017/S0022109000002234) found evidence that options traders split orders into smaller trades to blend in with other activity.
+- **Trading patterns carry information.** [Researchers studying Bitcoin options on Deribit](https://arxiv.org/abs/2109.02776) found that groups of trades revealed expectations about Bitcoin’s direction. A single put could be a hedge or a bet.
+- **Private quotes exist today.** [GRVT](https://github.com/gravity-technologies/api-spec/blob/aa323858ecd4fcb031a2e74bca1a98b454a05576/artifacts/apidocs/schemas/trade.md) leaves trades negotiated through private quote requests out of its public feed.
+- **Creating an option can expose its terms.** On Opyn, a [public record](https://github.com/opynfinance/GammaProtocol/blob/master/contracts/core/Controller.sol#L153-L160) links a wallet and quantity to a [token that lists the strike and option type](https://github.com/opynfinance/GammaProtocol/blob/master/contracts/core/Otoken.sol#L20-L36).
 
 ## Troubleshooting
 
@@ -123,8 +162,8 @@ All four contract components share [one Testnet deployment](src/deployment.json)
 | Clone returns “Repository not found” | Check the signed-in GitHub account and repository access. |
 | Friendbot times out | Retry `npm run accounts`. It reuses the saved keys. For a browser wallet choose **Fund XLM**. |
 | Live prices unavailable | The app retries every minute. Check [the market feed](http://127.0.0.1:3147/api/markets). A 503 means the server cannot get fresh data. You can explore the calculator and ticket while quotes are paused. |
-| Demo stopped or lost connection | Rerun the same command in the same checkout. Keep `.env.local` and `build/demo-*.json` private. A completed demo rechecks the saved position. Move its state file to a secure location to start a new one. |
+| Demo stopped or lost connection | Rerun the same command in the same checkout. Keep the existing account and recovery files. If a transaction is pending, check the opening status before retrying. |
 | Browser cannot find a vault | Use the same profile and exact URL. `localhost` and `127.0.0.1` have separate storage. After a pending transaction, sync before retrying. |
 | Chromium missing | Install it as above or set `CHROME` to a local Chromium executable. Set `ORIGIN` if you change the app URL. |
 
-This prototype uses a development trusted setup and has no independent security audit. Testnet may reset. See the [implementation and deployment guide](docs/guide.md#implementation) for oracle coverage, privacy limits, build verification and redeployment.
+See the [implementation and deployment guide](docs/guide.md#implementation) for oracle coverage, privacy limits, build verification and redeployment.

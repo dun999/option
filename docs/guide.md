@@ -1,6 +1,6 @@
 # Trading and development guide
 
-[Quick start](../README.md#run-locally) · [Testnet transactions](../VERIFICATION.md)
+[Quick start](../README.md#how-to-run) · [Testnet transactions](../VERIFICATION.md)
 
 Run all commands from the repository root. Use disposable Stellar Testnet accounts and valueless test USD.
 
@@ -70,7 +70,7 @@ The account command writes disposable keys to the ignored file `.env.local` with
 | Stellar transactions | [Contract calls](../src/chain.ts), [sponsor queue](../src/server/relay.ts), [keeper](../src/server/snapshots.ts) | A lost response can mean the network accepted the transaction. Check its status before sending again. |
 | Terminal demo | [Trade stages](../scripts/demo.ts), [checkpoints](../scripts/demo-state.ts) | Rerunning the same product resumes its saved state. Keep the recovery file until all payouts are withdrawn. |
 
-Run `npm run test:unit` for the [offline regression tests](../tests), `npm run test:proofs` for the [proof and quote suite](../scripts/test.ts), or `npm run check` for both plus formatting, type checking and the production build. The [browser checks](../README.md#verify-a-trade) use a running server.
+Run `npm run test:unit` for the [offline regression tests](../tests), `npm run test:proofs` for the [proof and quote suite](../scripts/test.ts), or `npm run check` for both plus formatting, type checking and the production build. The [browser checks](../README.md#browser-checks) use a running server.
 
 ## Reproduce the contract build
 

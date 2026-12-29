@@ -34,7 +34,7 @@ npm run inspect -- df75e40f7af7c48fcb83aec7a33b3e6bf547f15f6ca3212f2acebaac15994
 npm run inspect -- 79960e1cd78a063e44a300528fb03d7c80c076565849f713e336bb64c9aeb5d7 a282ab5fae53b24ffff9cf801c3e9d47e9b8ff8819c869d1959e93bd4c0ba73f
 ```
 
-Expect two 256-byte proofs and two 10-scalar vectors at opening. Settlement takes one 256-byte proof and five scalars. If the RPC has aged out the record, use the hashes printed by a fresh [CLI demo](README.md#verify-a-trade).
+Expect two 256-byte proofs and two 10-scalar vectors at opening. Settlement takes one 256-byte proof and five scalars. If the RPC has aged out the record, use the hashes printed by a fresh [CLI demo](README.md#run-a-live-trade-in-the-terminal).
 
 ### Second clean checkout
 
