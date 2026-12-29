@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { strict as assert } from "node:assert";
 const b = await chromium.launch({ executablePath: process.env.CHROME });
 const origin = process.env.ORIGIN || "http://127.0.0.1:3147";
+const offline = process.argv.includes("--offline");
 const errors = [];
 try {
   const page = await b.newPage({
@@ -9,20 +10,35 @@ try {
     isMobile: true,
     hasTouch: true,
   });
+  if (offline) {
+    await page.route(origin + "/api/markets", (route) =>
+      route.fulfill({ status: 503, json: { error: "Oracle unavailable" } }),
+    );
+  }
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 100)));
   page.on("response", (r) => {
+    if (offline && r.url() === origin + "/api/markets" && r.status() === 503)
+      return;
     if (r.status() >= 400) errors.push(r.status() + " " + r.url());
   });
   await page.goto(origin);
   await page.waitForSelector(".intro");
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector(".preview .listing .last small")
-        ?.textContent.includes("%"),
-    {},
-    { timeout: 22000 },
-  );
+  if (!offline) {
+    await page
+      .waitForFunction(
+        () =>
+          document
+            .querySelector(".preview .listing .last small")
+            ?.textContent.includes("%"),
+        {},
+        { timeout: 22000 },
+      )
+      .catch(() => {
+        throw Error(
+          "No live BTC price. Check /api/markets or run node scripts/layout.mjs --offline.",
+        );
+      });
+  }
   async function sizes() {
     for (const width of [
       320, 360, 375, 390, 414, 480, 585, 700, 768, 825, 900, 980, 1024, 1100,
@@ -103,6 +119,13 @@ try {
   assert.equal(page.url(), origin + "/market#trade");
   await click("Put");
   assert(await page.locator(".bear").count());
+  if (offline) {
+    const unavailable = page.getByRole("button", {
+      name: "Live prices unavailable",
+    });
+    await unavailable.waitFor({ timeout: 4000 });
+    assert(await unavailable.isDisabled());
+  }
   await sizes();
   await page.goBack();
   await page.waitForTimeout(250);
@@ -126,9 +149,13 @@ try {
   await click("Edit XLM trade");
   assert((await page.locator(".ticker").innerText()).includes("XLM"));
   await page.goto(origin + "/market");
-  await page.waitForSelector(".feed .live");
+  if (offline) {
+    await page.getByText(/Historical prices/).waitFor();
+    assert.equal(await page.locator(".feed .live").count(), 0);
+  } else await page.waitForSelector(".feed .live");
   console.log(
-    "URL routing, menu, FAQ, feed, filters, chart, wallet, viewport checks done",
+    offline ? "Offline layout checks" : "Live layout checks",
+    "– routing, menu, FAQ, feed, filters, chart, wallet, viewports",
     errors,
   );
   assert.deepEqual(errors, []);

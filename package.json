@@ -6,6 +6,7 @@
     "test": "tsx scripts/test.ts",
     "typecheck": "tsc --noEmit",
     "build": "next build --webpack",
+    "preview": "npm run build && npm start -- -H 127.0.0.1 -p 3147",
     "dev": "next dev --webpack",
     "start": "next start",
     "deploy": "bash scripts/deploy.sh",

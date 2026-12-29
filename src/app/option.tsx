@@ -147,7 +147,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
     [toast, A] = useState("");
   const [time, H] = useState(history.series.BTC.at(-1)![0]),
     [data, D] = useState<Data>(history as unknown as Data),
-    [fresh, F] = useState(false);
+    [fresh, F] = useState<boolean>();
   const [ticket, U] = useState<Ticket>({
     i: 0,
     put: false,
@@ -227,7 +227,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   useEffect(() => {
     const tick = () => H(Date.now());
     const refresh = () =>
-      fetch("/api/markets")
+      fetch("/api/markets", { signal: AbortSignal.timeout(20000) })
         .then((r) => r.json())
         .then((d) => {
           if (d.series?.BTC?.length) {
@@ -507,7 +507,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
     return (
       <Landing
         data={data}
-        fresh={fresh}
+        fresh={!!fresh}
         time={time}
         open={navigate}
         select={select}
@@ -597,7 +597,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
           />
         )}
         {tab === "Discover" && (
-          <Discover data={data} time={time} fresh={fresh} select={select} />
+          <Discover data={data} time={time} fresh={!!fresh} select={select} />
         )}
         {!["Trade", "Discover"].includes(tab) && (
           <div className="screen">

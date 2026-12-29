@@ -1,78 +1,74 @@
 # Option
 
-**Private trades. Defined risk. No liquidations.**
+**Trade a capped call or put on Stellar Testnet without publishing the asset, strike, size or premium.** The buyer pays up front. The seller locks the maximum payout. Neither side can be liquidated.
 
-Option lets two people trade a capped call or put on Stellar Testnet without publishing the asset, direction, strike, size or premium in the trade instructions. The buyer prepays the premium. The seller locks the maximum payout. Only the price at expiry determines the result.
+[Run locally](#run-locally) · [Verify a trade](#verify-a-trade) · [Testnet evidence](VERIFICATION.md) · [Soroban contract](https://lab.stellar.org/r/testnet/contract/CAALPLRMJWGU6S6FJEHIVCXE67VD7RKMX6DNDNZCKYRMZZ33CX2W7UTM)
 
-[Run locally](#run-locally) · [Verify a trade](#verify-a-trade) · [Two-wallet guide](docs/guide.md#two-wallet-walkthrough) · [Testnet evidence](VERIFICATION.md) · [Soroban contract](https://lab.stellar.org/r/testnet/contract/CAALPLRMJWGU6S6FJEHIVCXE67VD7RKMX6DNDNZCKYRMZZ33CX2W7UTM)
+## Why keep an option private?
 
-![Option trade ticket with the BTC price, capped payoff curve, break-even and maximum loss](docs/trade.png)
+Suppose a miner needs to sell BTC next month to pay for electricity. The miner buys a put that pays if BTC ends below $45,000. The seller needs to know how much BTC the miner wants to protect and at what price. If the miner’s wallet is public, other dealers could use those details when pricing the miner’s next trade.
 
-[Landing page](docs/landing.png) · [Mobile markets](docs/markets-mobile.png)
+**With Option, only the buyer and their chosen seller need the terms.** They exchange a quote privately. Stellar uses zero-knowledge proofs to check that both sides funded the trade and that the payout is correct. The trade instructions don’t reveal whether the buyer chose a call or a put.
 
-## Where to start
+### Evidence from options markets
 
-| Goal | Start here | Expected result |
-| --- | --- | --- |
-| Check the math locally | [Install and test](#run-locally) | 15 proofs and 500 payout cases |
-| Explore the product | [Open the app](#open-the-app) | Interactive payoff chart and 25 listed markets |
-| Trace test USD | [Verify a trade](#verify-a-trade) | Two funded wallets, one settlement, both withdrawals |
-| Inspect an existing trade | [Transaction history](VERIFICATION.md#fresh-clone-checks) | Public proofs, oracle batch and withdrawal records |
+- **Some traders hide order size.** [Anand and Chakravarty (2007)](https://doi.org/10.1017/S0022109000002234) found evidence that options traders split orders into smaller trades to blend in with other activity.
+- **Trading patterns carry information.** [Researchers studying Bitcoin options on Deribit](https://arxiv.org/abs/2109.02776) found that groups of trades revealed expectations about Bitcoin’s direction. A single put could be a hedge or a bet.
+- **Private quotes exist today.** [GRVT](https://github.com/gravity-technologies/api-spec/blob/aa323858ecd4fcb031a2e74bca1a98b454a05576/artifacts/apidocs/schemas/trade.md) leaves trades negotiated through private quote requests out of its public feed.
+- **Creating an option can expose its terms.** On Opyn, a [public record](https://github.com/opynfinance/GammaProtocol/blob/master/contracts/core/Controller.sol#L153-L160) links a wallet and quantity to a [token that lists the strike and option type](https://github.com/opynfinance/GammaProtocol/blob/master/contracts/core/Otoken.sol#L20-L36).
 
-## What happens if BTC falls 50%?
-
-Suppose BTC starts at $100,000. A buyer pays $100 for a call on 0.01 BTC with a $100,000 strike and a $500 payout cap. That buys $1,000 of exposure for $100, or 10× notional leverage. A drop to $50,000 during the trade leaves it open. The buyer can still lose the entire premium.
-
-| BTC at expiry | Buyer receives | Buyer profit or loss |
-| ---: | ---: | ---: |
-| $50,000 | $0 | −$100 |
-| $110,000 | $100 | $0 |
-| $120,000 | $200 | +$100 |
-| $200,000 | $500 | +$400 |
-
-The seller receives the balance of the $600 locked at opening. A put pays when the price finishes below the strike. Both products use valueless test USD issued inside the contract.
+**Privacy has limits.** The expiry, deadlines, funding roles and transaction times remain public. Deposits and withdrawals reveal wallets and amounts, which can help observers link trades in a small pool. Anyone with a request code can read its terms.
 
 ## Run locally
 
-Tested on Linux with **Node.js 22.23.2 and npm 10.9.8**. This repository is private. Sign in to GitHub with an account that has read access. If needed, configure HTTPS authentication with `gh auth login` followed by `gh auth setup-git`. If you received a source ZIP, extract it, enter the folder with `package.json` and start at `npm ci`.
+Install **Node.js** and **npm**. Tested on Linux with Node 22.23.2 and 24.22.3. The preview needs no wallet, API key, Rust installation or Testnet funding. If you already have the source, open the folder containing `package.json` and start at `npm ci`.
 
 ```sh
 git clone https://github.com/dun999/option.git
 cd option
 npm ci
+npm run preview
+```
+
+Wait for **Ready**, then open [http://127.0.0.1:3147](http://127.0.0.1:3147). Keep the terminal running.
+
+1. Open **Payoff simulator** and select **Put**.
+2. Drag the expiry price all the way left. The buyer’s net result should be **+$400**. Drag it all the way right to see **−$100**.
+3. Choose **Edit BTC trade** to change the strike, premium or payout cap. Browse [Markets](http://127.0.0.1:3147/market) to try another asset.
+
+The app uses saved prices when live data is unavailable. You can still explore the calculator and ticket. Sending a quote requires a recent price. Press `Ctrl+C` to stop the server. To restart without rebuilding, run `npm start -- -H 127.0.0.1 -p 3147`.
+
+![Option trade ticket with the BTC price, capped payoff curve, break-even and maximum loss](docs/trade.png)
+
+[Landing page](docs/landing.png) · [Mobile markets](docs/markets-mobile.png) · [Two-wallet guide](docs/guide.md#two-wallet-walkthrough)
+
+### Check the code offline
+
+After `npm ci`, run these commands from the project folder. No server or accounts are needed.
+
+```sh
 npm run typecheck
 npm test
 ```
 
-The type check covers the app and CLI. Look for `PASS` at the end of the tests. The local suite also covers encrypted quotes, recovery and missing prices. Tests run offline after installation. The app ships with the prover and keys for the existing contract. Rust, Stellar CLI and Freighter are optional. Live trades require internet access to Stellar Testnet, Friendbot and Reflector.
-
-### Open the app
-
-```sh
-npm run accounts
-npm run build
-npm start -- -H 127.0.0.1 -p 3147
-```
-
-Open [the landing page](http://127.0.0.1:3147/) and drag the expiry price on the calculator. Select **Edit trade** to carry the example into the ticket. Or go to [Markets](http://127.0.0.1:3147/market), search for BTC and switch between a call and a put. You can explore without connecting a wallet.
-
-For a browser trade, run `npm run keeper` in a second terminal in the same folder. Leave it running through expiry to record the oracle snapshot. Follow the [two-wallet walkthrough](docs/guide.md#two-wallet-walkthrough) with two browser profiles. Use **Create local Testnet wallet** for each. Browser expiries start at one hour.
-
-**Testnet only.** `npm run accounts` creates three disposable keys in the ignored `.env.local` file and requests test XLM from Friendbot. The browser creates its own wallets. Keep all keys private and the relay on your machine. Use fresh Testnet wallets only.
+Look for `PASS`. The tests cover 15 proofs, 500 payout cases, encrypted quotes, recovery and missing prices.
 
 ## Verify a trade
 
-For the shortest live demonstration, run the following from the repository root after `npm ci`. The CLI uses a buyer, seller and fee sponsor. It collects the oracle price itself, so you can leave the web server and keeper stopped.
+**Stellar Testnet only.** The contract uses valueless test USD. In this [recorded BTC put](VERIFICATION.md#fresh-clone-checks), the buyer paid $100 and received $132.18 at expiry, a net gain of $32.18. The seller received the remaining $467.82. See [how the payout works](docs/guide.md#economics).
+
+### Run a live trade in the terminal
+
+After `npm ci`, run these commands from the project folder. Leave the web server and keeper stopped. You need access to Stellar Testnet, Friendbot and the Reflector price feed.
 
 ```sh
 npm run accounts
-npm run demo -- call
 npm run demo -- put
 ```
 
-Run one demo at a time. The account command reuses existing demo keys. Allow roughly **3–9 minutes per trade** under normal Testnet conditions. Each demo opens a BTC position for a nearby five-minute boundary, prints its next check in UTC, then waits for Reflector. The buyer submits the call settlement and the seller submits the put settlement. Each uses its own signing key.
-
-**Check the result.** Look for the opening hash, replay and early settlement rejections, an expiry price, the settlement hash, and withdrawals of nonzero payouts. Each demo should end with `PASS` and a total distribution of 600 test USD. Copy the final `npm run inspect` command to decode the two public transactions.
+- `npm run accounts` creates disposable buyer, seller and fee sponsor keys in `.env.local` (ignored by Git) and requests test XLM. The script sets `BUYER_SECRET`, `SELLER_SECRET` and `SPONSOR_SECRET` automatically and reuses them on later runs. Keep this file and `build/demo-*.json` private.
+- Allow **3–9 minutes** for the demo. It opens a BTC put, waits for the expiry price, settles and withdraws the payouts. Look for `PASS · put settled · 600 test USD distributed`. Run the printed `npm run inspect` command to check the public transactions.
+- For a call, run `npm run demo -- call` after the put finishes. Run one trade at a time.
 
 | Recorded Testnet run | Opening | Settlement |
 | --- | --- | --- |
@@ -81,19 +77,30 @@ Run one demo at a time. The account command reuses existing demo keys. Allow rou
 
 The [verification report](VERIFICATION.md) lists oracle snapshots, withdrawals, measured proof times and checks still outstanding. Testnet history can expire. A fresh demo generates new hashes.
 
-## Run the browser checks
+### Trade with two browser wallets
 
-With the production server running on port 3147, use another terminal in the repository root. Finish the CLI demos first to avoid concurrent sponsor transactions.
+Stop any running preview first. Run `npm run accounts` to set up the fee sponsor, then `npm run preview` so the server loads `.env.local`. In a second terminal in the same folder, run `npm run keeper` and leave it running through expiry to record the price.
+
+Open the app in two separate browser profiles. In each, select **Connect wallet** and **Create local Testnet wallet**. These wallets are separate from the terminal demo accounts. Follow the [two-wallet walkthrough](docs/guide.md#two-wallet-walkthrough). Browser trades start at a one-hour expiry. Keep the relay on your own machine.
+
+<details>
+<summary>Optional browser checks</summary>
+
+
+With `npm run preview` running, open a second terminal in the same folder. Install Chromium once or set `CHROME` to the path of an existing Chromium executable.
 
 ```sh
 npx playwright install chromium
-node scripts/layout.mjs
+node scripts/layout.mjs --offline
 node scripts/motion.mjs
 npm run bench
-npm run browser
 ```
 
-The layout check covers both routes at 17 widths and needs fresh market data. The motion check verifies animation playback, pause and reduced motion. The benchmark generates and verifies three browser funding proofs. The browser test creates two disposable wallets in isolated Chromium sessions, shields funds, restores both backups, exchanges a quote and opens a real Testnet position. It stops after the portfolios sync. Use the CLI demos above to see settlement and withdrawal in minutes.
+The offline check simulates a price feed outage and checks both routes at 17 widths. The other checks test motion controls and verify three funding proofs generated in the browser.
+
+For a **live** price check, run `node scripts/layout.mjs` without the flag. With a funded sponsor and live prices, `npm run browser` creates two disposable wallets, tests backup recovery, exchanges a quote and opens a Testnet position. It stops after both portfolios sync. Use the terminal demo to see settlement and withdrawals. Finish any terminal demo before using the same sponsor in the browser.
+
+</details>
 
 ## How it works
 
@@ -105,7 +112,7 @@ The layout check covers both routes at 17 widths and needs fresh market data. Th
 | Settle | Either party proves the payoff against a shared batch of 25 Reflector observations. If a price is still missing after two hours, either party can prove a refund. | [Oracle](contracts/src/oracle.rs) · [Payoff](src/protocol.ts) |
 | Withdraw | Each party proves ownership of a note and binds the withdrawal to a Stellar address. | [Exit circuit](circuits/exit.circom) · [Fee relay](src/app/api/relay/route.ts) |
 
-All four contract components share [one Testnet deployment](src/deployment.json). The browser generates proofs locally. Deposits, withdrawals, wallet addresses at the pool boundary, expiry, deadlines, proof inputs and timing are public. Small spend sets and network metadata can link activity. Anyone holding a request code can read its terms. Share codes only with the intended counterparty.
+All four contract components share [one Testnet deployment](src/deployment.json). The browser generates proofs locally. Share request codes only with the intended counterparty.
 
 ## Troubleshooting
 
@@ -113,7 +120,7 @@ All four contract components share [one Testnet deployment](src/deployment.json)
 | --- | --- |
 | Clone returns “Repository not found” | Check the signed-in GitHub account and repository access. |
 | Friendbot times out | Retry `npm run accounts`. It reuses the saved keys. For a browser wallet choose **Fund XLM**. |
-| Market unavailable | Wait for recent feed data or choose another active market. The sample chart cannot authorize a trade. MATIC had no recent prices during verification. |
+| Live prices unavailable | The app retries every minute. Check [the market feed](http://127.0.0.1:3147/api/markets). A 503 means the server cannot get fresh data. You can explore the calculator and ticket while quotes are paused. |
 | Demo stopped or lost connection | Rerun the same command in the same checkout. Keep `.env.local` and `build/demo-*.json` private. A completed demo rechecks the saved position. Move its state file to a secure location to start a new one. |
 | Browser cannot find a vault | Use the same profile and exact URL. `localhost` and `127.0.0.1` have separate storage. After a pending transaction, sync before retrying. |
 | Chromium missing | Install it as above or set `CHROME` to a local Chromium executable. Set `ORIGIN` if you change the app URL. |

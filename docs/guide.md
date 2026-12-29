@@ -12,7 +12,7 @@ Run all commands from the repository root. Use disposable Stellar Testnet accoun
 - The site defaults to dark mode. The theme switch saves your preference in this browser. Fonts and artwork are served locally. The glass wave in `public/prism.webp` can be regenerated with `node scripts/prism.mjs`.
 - The market list, simulator, trade ticket and market picker share one inline SVG sprite in `src/app/market-icons.tsx`. It contains the 16 crypto logos from [Web3 Icons](https://web3icons.io/docs/core/quick-start), eight currency flags from [Circle Flags](https://github.com/HatScripts/circle-flags), and an original gold bullion icon. See [asset credits](../public/market-icons.txt). Using a single sprite avoids sending the selected ticker in an image request.
 - Listed markets without an available price remain visible and disabled. New trade requests require a recent oracle history.
-- Run `node scripts/layout.mjs` against the running server for a read-only browser smoke test. It checks phone and desktop widths, both routes, the mobile menu, the calculator, all 25 market icons, both themes, market data, navigation and the wallet dialog. It needs a fresh price feed and Playwright Chromium. Set CHROME for an existing browser executable or install one with `npx playwright install chromium`.
+- Run `node scripts/layout.mjs --offline` to simulate a price outage and check that quotes stay disabled. Run `node scripts/layout.mjs` against the running server for a read-only browser smoke test. It checks phone and desktop widths, both routes, the mobile menu, the calculator, all 25 market icons, both themes, market data, navigation and the wallet dialog. It needs a fresh price feed and Playwright Chromium. Set CHROME for an existing browser executable or install one with `npx playwright install chromium`.
 
 Run `node scripts/motion.mjs` against the same server to verify the hero, steps, privacy loop and market header. This test checks pause, resume, reload and reduced motion without requiring live prices or wallets.
 
@@ -31,6 +31,19 @@ Run `node scripts/motion.mjs` against the same server to verify the hero, steps,
 Exposure divided by entry spot sets the base quantity to six decimal places. The displayed multiplier is exposure divided by premium. This ratio describes notional leverage. It cannot predict delta or returns. The negotiated price is the premium. When a seller opens a request, the exact quantity and expiry remain fixed through price and clock updates. Editing exposure recalculates quantity at the current spot. Selecting a duration recalculates expiry. The contract does not price volatility or match orders.
 
 For calls use the positive part of final price minus strike. For puts reverse the subtraction. Multiply by quantity, round down to six USD decimals, then limit the result to the cap. The buyer receives that amount and the seller receives cap plus premium minus that amount. The buyer's net result is payout minus premium. A missing final observation returns the premium to the buyer and the cap to the seller.
+
+### What happens if BTC falls 50%?
+
+Suppose BTC starts at $100,000. A buyer pays $100 for a call on 0.01 BTC with a $100,000 strike and a $500 payout cap. That buys $1,000 of exposure for $100, or 10× notional leverage. A drop to $50,000 during the trade leaves it open. The buyer can still lose the entire premium.
+
+| BTC at expiry | Buyer receives | Buyer profit or loss |
+| ---: | ---: | ---: |
+| $50,000 | $0 | −$100 |
+| $110,000 | $100 | $0 |
+| $120,000 | $200 | +$100 |
+| $200,000 | $500 | +$400 |
+
+The seller receives the balance of the $600 locked at opening. A put pays when the price finishes below the strike. Both products use valueless test USD issued inside the contract.
 
 ## Implementation
 

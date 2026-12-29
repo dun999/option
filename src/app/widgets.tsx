@@ -405,7 +405,7 @@ export function Trade({
   action: () => void;
   respond: boolean;
   busy: string;
-  fresh: boolean;
+  fresh: boolean | undefined;
 }) {
   const { i, put, term, strike, premium, cap } = ticket;
   const [period, P] = useState(24);
@@ -433,6 +433,14 @@ export function Trade({
     qty < 1e9 &&
     (!put || +cap <= +strike * qty + 0.000001);
   const be = +strike + ((put ? -1 : 1) * +premium) / qty;
+  function actionLabel() {
+    if (busy) return busy;
+    if (fresh === undefined) return "Checking price feed";
+    if (!fresh) return "Live prices unavailable";
+    if (!live) return "Market paused";
+    if (!valid) return "Check trade terms";
+    return respond ? "Send private offer" : "Request private quote";
+  }
   function field(k: "premium" | "cap" | "strike" | "exposure", label: string) {
     return (
       <div className="field">
@@ -632,16 +640,7 @@ export function Trade({
           onClick={action}
         >
           <LockKeyhole size={17} />
-          {busy ||
-            (!fresh
-              ? "Checking price feed"
-              : !live
-                ? "Market paused"
-                : !valid
-                  ? "Check trade terms"
-                  : respond
-                    ? "Send private offer"
-                    : "Request private quote")}
+          {actionLabel()}
         </button>
         <div className="fine">
           {valid
