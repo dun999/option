@@ -16,8 +16,9 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Price, Payoff, money } from "./charts";
-import type { Data } from "../markets";
-import { tickers, fmt, units, type Terms } from "../protocol";
+import type { Data } from "../market-data";
+import { tickers, fmt } from "../protocol";
+import { allowed, DURATIONS, ticketValues, type Ticket } from "../ticket";
 const names =
   "Bitcoin Ethereum Stellar Solana XRP_Ledger Cardano Avalanche Polkadot Chainlink Cosmos Uniswap Dai USD_Coin Tether Euro_Coin Polygon Euro British_Pound Swiss_Franc Canadian_Dollar Mexican_Peso Argentine_Peso Brazilian_Real Thai_Baht Gold".split(
     " ",
@@ -29,27 +30,6 @@ export function Coin({ i }: { i: number }) {
       <use href={"#option-" + tickers[i]} />
     </svg>
   );
-}
-export function allowed(data: Data, i: number, now: number) {
-  const a = data.series[tickers[i]];
-  return !!(
-    a &&
-    a.length > 2 &&
-    a.at(-1)![0] > now - 900000 &&
-    a.at(-2)![0] > now - 1800000
-  );
-}
-export function expiration(index: number, term: number, time: number) {
-  const d = new Date(Math.ceil((time / 1000 + term * 3600) / 300) * 300000);
-  if (index >= 16) {
-    while (
-      [0, 6].includes(d.getUTCDay()) ||
-      d.getUTCHours() >= 21 ||
-      d.getUTCHours() < 1
-    )
-      d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0);
-  }
-  return d.getTime() / 1000;
 }
 export function Discover({
   data,
@@ -64,9 +44,9 @@ export function Discover({
   select: (i: number) => void;
   preview?: { launch: () => void; choose: (i: number) => void };
 }) {
-  const [filter, F] = useState("All"),
-    [q, Q] = useState("");
-  const [sort, S] = useState("Featured");
+  const [filter, setFilter] = useState("All"),
+    [query, setQuery] = useState("");
+  const [sort, setSort] = useState("Featured");
   const rows = tickers
     .map((sym, i) => {
       const series = data.series[sym] || [],
@@ -95,7 +75,7 @@ export function Discover({
         (filter === "All" || filter === m.category) &&
         (m.sym + "/USD " + m.name)
           .toLowerCase()
-          .includes(q.toLowerCase().trim()),
+          .includes(query.toLowerCase().trim()),
     );
   if (sort !== "Featured")
     rows.sort(
@@ -157,8 +137,8 @@ export function Discover({
             type="search"
             aria-label="Search markets"
             placeholder={`Search ${tickers.length} markets`}
-            value={q}
-            onChange={(e) => Q(e.target.value)}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
           />
         </label>
         {!preview && (
@@ -169,7 +149,7 @@ export function Discover({
                   key={s}
                   className={s === filter ? "active" : ""}
                   aria-pressed={s === filter}
-                  onClick={() => F(s)}
+                  onClick={() => setFilter(s)}
                 >
                   {s}
                 </button>
@@ -182,7 +162,7 @@ export function Discover({
               <select
                 aria-label="Sort markets"
                 value={sort}
-                onChange={(e) => S(e.target.value)}
+                onChange={(e) => setSort(e.target.value)}
               >
                 {["Featured", "Top gainers", "Top losers", "Price", "A–Z"].map(
                   (k) => (
@@ -209,15 +189,15 @@ export function Discover({
             <button
               className="textlink"
               onClick={() => {
-                Q("");
-                F("All");
+                setQuery("");
+                setFilter("All");
               }}
             >
               Clear filters
             </button>
           </div>
         )}
-        {(preview && !q.trim() ? rows.slice(0, 6) : rows).map(
+        {(preview && !query.trim() ? rows.slice(0, 6) : rows).map(
           ({ sym, name, i, a, last, lo, hi, change, ready }) => {
             const color = !ready
               ? "var(--muted)"
@@ -323,68 +303,13 @@ export function Discover({
           },
         )}
       </div>
-      {preview && !q.trim() && rows.length > 6 && (
+      {preview && !query.trim() && rows.length > 6 && (
         <button className="moreMarkets" onClick={preview.launch}>
           View all {tickers.length} markets <ArrowUpRight size={15} />
         </button>
       )}
     </div>
   );
-}
-export type Ticket = {
-  i: number;
-  put: boolean;
-  term: number;
-  strike: string;
-  exposure: string;
-  premium: string;
-  cap: string;
-  requestedExpiry?: number;
-  requestedQuantity?: string;
-};
-
-// A response starts with the exact quantity and timestamp in the invitation.
-// Editing one field must not reprice the other when the oracle ticks.
-export function responseTicket(
-  { t, expiry }: Terms,
-  spot: number,
-  time: number,
-): Ticket {
-  const i = Number(t[0]);
-  const term = [1, 4, 24, 168, 720].sort(
-    (a, b) =>
-      Math.abs(expiration(i, a, time) - expiry) -
-      Math.abs(expiration(i, b, time) - expiry),
-  )[0];
-  return {
-    i,
-    term,
-    put: t[1] === "1",
-    strike: String(fmt(t[2])),
-    premium: String(fmt(t[4])),
-    cap: String(fmt(t[5])),
-    exposure: String(+(spot * fmt(t[3])).toFixed(6)),
-    requestedExpiry: expiry,
-    requestedQuantity: t[3],
-  };
-}
-export function ticketValues(
-  ticket: Ticket,
-  spot: number,
-  time: number,
-  respond: boolean,
-) {
-  const requested = respond ? ticket.requestedQuantity : undefined;
-  const exposure = requested
-    ? String(+(spot * fmt(requested)).toFixed(6))
-    : ticket.exposure;
-  const quantity =
-    requested ??
-    (spot > 0 && Number.isFinite(+exposure) ? units(+exposure / spot) : "0");
-  const expiry =
-    (respond ? ticket.requestedExpiry : undefined) ??
-    expiration(ticket.i, ticket.term, time);
-  return { exposure, quantity, expiry };
 }
 export function Trade({
   data,
@@ -408,7 +333,7 @@ export function Trade({
   fresh: boolean | undefined;
 }) {
   const { i, put, term, strike, premium, cap } = ticket;
-  const [period, P] = useState(24);
+  const [period, setPeriod] = useState(24);
   const pts = data.series[tickers[i]] || [],
     prices = pts.slice(-period * 12 - 1).map((x) => x[1]);
   const spot = prices.at(-1) || 0,
@@ -525,7 +450,7 @@ export function Trade({
               <small>{period}h Low</small>${money(Math.min(...prices))}
             </div>
           </div>
-          <Price points={pts} period={period} setPeriod={P} />
+          <Price points={pts} period={period} setPeriod={setPeriod} />
           <div className="source">
             <span>
               <Activity size={14} /> Reflector Oracle <i /> 5m intervals
@@ -593,7 +518,7 @@ export function Trade({
             </span>
           </label>
           <div className="terms">
-            {[1, 4, 24, 168, 720].map((n) => (
+            {DURATIONS.map((n) => (
               <button
                 key={n}
                 onClick={() => update({ term: n, requestedExpiry: undefined })}

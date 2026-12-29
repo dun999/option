@@ -1,6 +1,10 @@
 import { chromium } from "playwright";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
+const offline = process.argv.includes("--offline");
+const provision = offline
+  ? (await import("./browser-fixture.ts")).offlineLedger()
+  : undefined;
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const origin = process.env.ORIGIN || "http://127.0.0.1:3147";
 const click = (p, name) =>
@@ -22,17 +26,25 @@ async function login() {
   p.on("requestfailed", (r) =>
     console.log("network", new URL(r.url()).host, r.failure()),
   );
+  const pass = randomUUID();
+  const fixture = await provision?.(p, origin, pass);
   await p.goto(origin);
   await p.locator("header").getByRole("button", { name: "Launch app" }).click();
   await click(p, "Connect wallet");
-  const pass = randomUUID();
-  await p.locator("input[type=password]").fill(pass);
-  await click(p, "Create local Testnet wallet");
-  await wait(p);
-  console.log("Created wallet");
-  await click(p, "Claim 10,000 test USD");
-  await wait(p);
-  await click(p, "Shield funds");
+  if (fixture) {
+    await click(p, "Import encrypted backup");
+    await p.locator("input[type=password]").fill(pass);
+    await p.locator("input[type=file]").setInputFiles(fixture);
+    await click(p, "Restore vault");
+  } else {
+    await p.locator("input[type=password]").fill(pass);
+    await click(p, "Create local Testnet wallet");
+    await wait(p);
+    console.log("Created wallet");
+    await click(p, "Claim 10,000 test USD");
+    await wait(p);
+    await click(p, "Shield funds");
+  }
   await wait(p);
   assert(await p.getByText("Withdraw", { exact: true }).isVisible());
   console.log("Shielded");
@@ -50,7 +62,7 @@ async function login() {
   await wait(p);
   assert(await p.getByText("Withdraw", { exact: true }).isVisible());
   console.log("Restored");
-  return p;
+  return { page: p, pass };
 }
 async function relay(a, b) {
   await a.bringToFront();
@@ -63,8 +75,10 @@ async function relay(a, b) {
   await wait(b);
 }
 try {
-  const a = await login(),
-    b = await login();
+  const buyer = await login();
+  const seller = await login();
+  const a = buyer.page;
+  const b = seller.page;
   await a.bringToFront();
   await click(a, "Trade");
   await click(a, "Request private quote");
@@ -83,7 +97,25 @@ try {
   await click(b, "Sync");
   await wait(b);
   assert(await b.getByText(/remaining/).isVisible());
-  console.log("PASS");
+  assert(await a.getByText(/remaining/).isVisible());
+  if (offline) {
+    // Force a fresh in-memory session. Both saved deals must survive a restart.
+    for (const { page, pass } of [buyer, seller]) {
+      await page.bringToFront();
+      await page.reload();
+      await page
+        .locator(".screen")
+        .getByRole("button", { name: "Connect wallet" })
+        .click();
+      await page.locator("input[type=password]").fill(pass);
+      await click(page, "Unlock");
+      await wait(page);
+      await page.getByText(/remaining/).waitFor();
+    }
+  }
+  console.log(
+    offline ? "PASS · offline browser trade with simulated ledger" : "PASS",
+  );
 } finally {
   await browser.close();
 }

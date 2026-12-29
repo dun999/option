@@ -1,9 +1,29 @@
+import {
+  type Trade,
+  type Product,
+  type Pair,
+  type Wallets,
+  loadDemo,
+  saveDemo,
+  newWallets,
+} from "./demo-state";
 import { Keypair } from "@stellar/stellar-sdk";
 import { groth16 } from "snarkjs";
-import { read as readOnce, calls as c, send, prepare } from "../src/chain";
+import {
+  read as readOnce,
+  type Query,
+  calls as c,
+  send,
+  prepare,
+} from "../src/chain";
 import {
   payoutSalt,
-  newNote,
+  type Terms,
+  type Note,
+  PRICE_LIMIT,
+  MARKET_COUNT,
+  EXPIRY_INTERVAL_SECONDS,
+  parseTrade,
   commitment,
   nf,
   pack,
@@ -69,19 +89,23 @@ async function retryRead<T>(rpc: () => Promise<T>) {
     }
   }
 }
-const read = (op: Parameters<typeof readOnce>[0]) =>
-  retryRead(() => readOnce(op));
+const read = <T>(op: Query<T>) => retryRead(() => readOnce(op));
 const simulate = (op: Parameters<typeof prepare>[1]) =>
   retryRead(() => prepare(sponsor.publicKey(), op));
-const exec = async (label: string, k: Keypair, op: any) => {
+const exec = async (
+  label: string,
+  k: Keypair,
+  op: Parameters<typeof send>[1],
+) => {
   const hash = await send(k, op, true);
   console.log(label, hash);
   return hash;
 };
+const accounts = [buyer, seller];
 async function run() {
   const kind = process.argv[2] || "call";
   assert(
-    ["call", "put"].includes(kind),
+    kind === "call" || kind === "put",
     "Run npm run demo -- call or npm run demo -- put",
   );
   fs.mkdirSync("build", { recursive: true });
@@ -91,62 +115,84 @@ async function run() {
     kind,
     fs.existsSync(path) ? "· resuming saved demo" : "· new demo",
   );
-  const d = fs.existsSync(path)
-    ? JSON.parse(fs.readFileSync(path, "utf8"))
-    : {
-        notes: [newNote(units(2000)), newNote(units(2000))],
-        keys: [random(), random()],
-      };
-  function save() {
-    fs.writeFileSync(path, JSON.stringify(d), { mode: 0o600 });
-  }
-  save();
-  const accounts = [buyer, seller];
-  if (d.terms && !d.open && (await read(c.status(tradeId(d.terms)))))
-    d.open = "confirmed";
-  if (!d.open) {
-    for (const [i, k] of accounts.entries()) {
-      const addr = k.publicKey(),
-        n = d.notes[i];
-      if (Number(await read(c.balance(addr))) < Number(n.value))
-        await exec("Faucet", k, c.faucet(addr));
-      if (!(await read(c.note(commitment(n), nf(n)))))
-        await exec("Deposit", k, c.deposit(addr, n));
-      assert(await read(c.note(commitment(n), nf(n))));
+  const checkpoint = fs.existsSync(path) ? loadDemo(path, kind) : newWallets();
+  if (!fs.existsSync(path)) saveDemo(path, checkpoint);
+  const trade = await openTrade(kind, path, checkpoint);
+  await verifyOpening(kind, trade);
+  const outputs = await settleTrade(kind, path, trade);
+  await withdrawPayouts(kind, trade, outputs);
+}
+
+async function openTrade(
+  kind: Product,
+  path: string,
+  wallets: Wallets | Trade,
+): Promise<Trade> {
+  if ("terms" in wallets) {
+    const status = await read(c.status(tradeId(wallets.terms)));
+    if (status !== 0) {
+      wallets.open ??= "confirmed";
+      saveDemo(path, wallets);
+      return wallets;
     }
-    const recent = (await read(c.recent())).map(String);
-    const expiry = Math.ceil((now() + 80) / 300) * 300;
-    d.terms = {
-      expiry,
-      deadline: expiry - 5,
-      t: [
-        "0",
-        kind === "put" ? "1" : "0",
-        units(kind === "put" ? 52000 : 40000),
-        units(0.025),
-        units(100),
-        units(500),
-        ...d.keys.map(key),
-        random(),
-      ],
-    };
-    console.log("Expiry", new Date(expiry * 1000));
-    const [b, s] = await Promise.all(
-      d.notes.map((n: any, i: number) => fund(prove, d.terms, i, n, recent)),
-    );
-    d.change = [b.change, s.change];
-    d.openArgs = [b.proof, s.proof];
-    save();
-    const bad = structuredClone(b.proof);
-    bad.s[2] = "10";
-    await assert.rejects(simulate(c.open(bad, s.proof)), /Simulation failed/);
-    d.open = await exec("Open", sponsor, c.open(b.proof, s.proof));
-    save();
+    // Never replace the recovery record for an operation which could be in flight.
+    if (wallets.open || now() < wallets.terms.deadline)
+      throw Error(
+        "Confirmation pending. Check the opening before retrying after its deadline.",
+      );
   }
-  const { terms } = d,
+  for (const [i, k] of accounts.entries()) {
+    const addr = k.publicKey(),
+      n = wallets.notes[i];
+    if ((await read(c.balance(addr))) < BigInt(n.value))
+      await exec("Faucet", k, c.faucet(addr));
+    if (!(await read(c.note(commitment(n), nf(n)))))
+      await exec("Deposit", k, c.deposit(addr, n));
+    assert(await read(c.note(commitment(n), nf(n))));
+  }
+  const recent = (await read(c.recent())).map(String);
+  const expiry =
+    Math.ceil((now() + 80) / EXPIRY_INTERVAL_SECONDS) * EXPIRY_INTERVAL_SECONDS;
+  const terms: Terms = {
+    expiry,
+    deadline: expiry - 5,
+    t: [
+      "0",
+      kind === "put" ? "1" : "0",
+      units(kind === "put" ? 52000 : 40000),
+      units(0.025),
+      units(100),
+      units(500),
+      ...wallets.keys.map(key),
+      random(),
+    ],
+  };
+  console.log("Expiry", new Date(expiry * 1000));
+  const [b, s] = await Promise.all(
+    wallets.notes.map((n, i) => fund(prove, terms, i, n, recent)),
+  );
+
+  const trade: Trade = {
+    notes: wallets.notes,
+    keys: wallets.keys,
+    terms,
+    change: [b.change, s.change],
+    openArgs: [b.proof, s.proof],
+  };
+  saveDemo(path, trade);
+  const bad = structuredClone(b.proof);
+  bad.s[2] = "10";
+  await assert.rejects(simulate(c.open(bad, s.proof)), /Simulation failed/);
+  trade.open = await exec("Open", sponsor, c.open(b.proof, s.proof));
+  saveDemo(path, trade);
+  return trade;
+}
+
+async function verifyOpening(kind: Product, trade: Trade) {
+  const { terms } = trade,
     id = tradeId(terms);
   await assert.rejects(
-    simulate(c.open(d.openArgs[0], d.openArgs[1])),
+    simulate(c.open(trade.openArgs[0], trade.openArgs[1])),
     /Simulation failed/,
   );
   console.log("Replay rejected");
@@ -164,56 +210,80 @@ async function run() {
     );
     await wait(1000 * (checkAt - now()));
   }
+}
+
+function payouts({ keys, terms }: Trade, price: string): Pair<Note> {
+  const salt = payoutSalt(terms);
+  const payout = (side: 0 | 1) => ({
+    secret: keys[side],
+    value: outcome(terms, price, side),
+    salt,
+  });
+  return [payout(0), payout(1)];
+}
+
+async function settleTrade(
+  kind: Product,
+  path: string,
+  trade: Trade,
+): Promise<Pair<Note>> {
+  const { terms } = trade;
+  const id = tradeId(terms);
+  const pricesAtExpiry = async () =>
+    (await read(c.batch(terms.expiry))).map(String);
   if ((await read(c.status(id))) === 2) {
-    d.settled ||= "confirmed";
-    const prices = (await read(c.batch(terms.expiry))).map(String);
-    d.outputs = d.keys.map((secret: string, i: number) => ({
-      secret,
-      value: outcome(terms, prices[0], i),
-      salt: payoutSalt(terms),
-    }));
-  }
-  if (!d.settled) {
+    trade.settled ??= "confirmed";
+    trade.outputs = payouts(trade, (await pricesAtExpiry())[0]);
+  } else if (!trade.settled) {
     for (let attempt = 0; attempt < 40; attempt++) {
-      const prices = (await read(c.batch(terms.expiry))).map(String);
-      if (BigInt(prices[0]) < 1n << 60n) {
+      const prices = await pricesAtExpiry();
+      if (BigInt(prices[0]) < PRICE_LIMIT) {
         console.log(
           prices[0] === "0"
             ? "Missing price, refunding"
             : "BTC at expiry · $" + fmt(prices[0]),
         );
         const proof = await settle(prove, terms, prices);
-        d.outputs = d.keys.map((secret: string, i: number) => ({
-          secret,
-          value: outcome(terms, prices[0], i),
-          salt: payoutSalt(terms),
-        }));
-        assert.deepEqual(proof.s.slice(1, 3), d.outputs.map(commitment));
-        d.settled = await exec(
+        trade.outputs = payouts(trade, prices[0]);
+        assert.deepEqual(proof.s.slice(1, 3), trade.outputs.map(commitment));
+        trade.settled = await exec(
           kind === "put" ? "Settle (seller)" : "Settle (buyer)",
           kind === "put" ? seller : buyer,
           c.settle(proof),
         );
-        save();
+        saveDemo(path, trade);
         await assert.rejects(simulate(c.settle(proof)), /Simulation failed/);
         break;
       }
-      if (!attempt || attempt % 6 === 0)
-        await exec("Oracle snapshot", sponsor, c.sample(terms.expiry, 0, 25));
+      if (attempt % 6 === 0)
+        await exec(
+          "Oracle snapshot",
+          sponsor,
+          c.sample(terms.expiry, 0, MARKET_COUNT),
+        );
       await wait(12000);
     }
   }
-  assert.equal(
-    await read(c.status(id)),
-    2,
+  assert(
+    trade.outputs && (await read(c.status(id))) === 2,
     "Settlement pending. Rerun the same demo to resume.",
   );
-  const total = BigInt(d.outputs[0].value) + BigInt(d.outputs[1].value);
-  assert.equal(total, BigInt(terms.t[4]) + BigInt(terms.t[5]));
-  assert(BigInt(d.outputs[0].value) <= BigInt(terms.t[5]));
+  saveDemo(path, trade);
+  return trade.outputs;
+}
+
+async function withdrawPayouts(
+  kind: Product,
+  trade: Trade,
+  outputs: Pair<Note>,
+) {
+  const { premium, cap } = parseTrade(trade.terms);
+  const total = BigInt(outputs[0].value) + BigInt(outputs[1].value);
+  assert.equal(total, BigInt(premium) + BigInt(cap));
+  assert(BigInt(outputs[0].value) <= BigInt(cap));
   const recent = (await read(c.recent())).map(String);
-  for (let i of [0, 1]) {
-    const n = d.outputs[i],
+  for (const i of [0, 1]) {
+    const n = outputs[i],
       k = accounts[i];
     console.log(
       i === 0 ? "Buyer payout" : "Seller payout",
@@ -235,8 +305,12 @@ async function run() {
     }
   }
   console.log("PASS ·", kind, "settled ·", fmt(total), "test USD distributed");
-  if ([d.open, d.settled].every((hash) => /^[0-9a-f]{64}$/.test(hash)))
-    console.log("npm run inspect --", d.open, d.settled);
+  if (
+    trade.open &&
+    trade.settled &&
+    [trade.open, trade.settled].every((hash) => /^[0-9a-f]{64}$/.test(hash))
+  )
+    console.log("npm run inspect --", trade.open, trade.settled);
 }
 run()
   .then(() => process.exit(0))

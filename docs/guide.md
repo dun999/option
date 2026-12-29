@@ -60,6 +60,18 @@ Run `npm run dev -- -H 127.0.0.1 -p 3147` for hot reload. Stop the production se
 
 The account command writes disposable keys to the ignored file `.env.local` with owner-only permissions on Linux. The Next.js relay uses `SPONSOR_SECRET`. The CLI demo also uses `BUYER_SECRET` and `SELLER_SECRET`. The relay spends sponsor test XLM and has basic single-process rate limiting. Bind it to loopback only.
 
+## Code map
+
+| To change | Start here | What to preserve |
+| --- | --- | --- |
+| Prices and charts | [Market feeds](../src/markets.ts), [cache](../src/market-cache.ts), [browser refresh](../src/app/use-market-data.ts) | A missing optional feed should leave BTC usable. Cached chart history alone cannot enable trading. |
+| Quotes and payouts | [Ticket](../src/ticket.ts), [trade preparation](../src/vault/trades.ts), [protocol](../src/protocol.ts) | Amounts use integer micro-units. The order of trade fields and public signals must match the circuits. |
+| Recovery | [Vault model](../src/vault/model.ts), [encryption](../src/privacy.ts), [sync](../src/vault/sync.ts), [browser state](../src/app/use-vault.ts) | Save new secrets before submission. Publish a refreshed balance only after all reads succeed. |
+| Stellar transactions | [Contract calls](../src/chain.ts), [sponsor queue](../src/server/relay.ts), [keeper](../src/server/snapshots.ts) | A lost response can mean the network accepted the transaction. Check its status before sending again. |
+| Terminal demo | [Trade stages](../scripts/demo.ts), [checkpoints](../scripts/demo-state.ts) | Rerunning the same product resumes its saved state. Keep the recovery file until all payouts are withdrawn. |
+
+Run `npm run test:unit` for the [offline regression tests](../tests), `npm run test:proofs` for the [proof and quote suite](../scripts/test.ts), or `npm run check` for both plus formatting, type checking and the production build. The [browser checks](../README.md#verify-a-trade) use a running server.
+
 ## Reproduce the contract build
 
 The quick start uses the existing Testnet deployment. To check the shipped Wasm on Linux with Rust, rustup and Stellar CLI 30.1.0, run the following commands.

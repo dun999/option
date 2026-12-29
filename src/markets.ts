@@ -1,86 +1,163 @@
-import { Contract, scValToNative } from "@stellar/stellar-sdk";
-import { server, read } from "./chain";
-import { tickers } from "./protocol";
+import { Contract, scValToNative, type rpc } from "@stellar/stellar-sdk";
+import { isRecord } from "./validation";
+import { read, server } from "./chain";
+import { type Data, isPoolQuote } from "./market-data";
+import {
+  EXPIRY_INTERVAL_SECONDS,
+  FIAT_MARKET_START,
+  PRICE_LIMIT,
+  fmt,
+  tickers,
+} from "./protocol";
+
+export type { Data } from "./market-data";
+
 export const feeds = [
   "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
   "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W",
-];
-export type Data = {
-  series: Record<string, [number, number][]>;
-  amm?: { price: number; liquidity: number; time: number };
+] as const;
+type Feed = (typeof feeds)[number];
+type FeedEvent = Pick<rpc.Api.EventResponse, "topic" | "value">;
+
+const feedSymbols = {
+  [feeds[0]]: new Set(tickers.slice(0, FIAT_MARKET_START)),
+  [feeds[1]]: new Set(tickers.slice(FIAT_MARKET_START)),
 };
-async function retry<T>(read: () => Promise<T>) {
+const LEDGERS_PER_PAGE = 6500;
+const POOL_URL =
+  "https://horizon.stellar.org/liquidity_pools/a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+const USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+
+async function retryRead<T>(request: () => Promise<T>): Promise<T> {
   try {
-    return await read();
+    return await request();
   } catch {
-    await new Promise((r) => setTimeout(r, 300));
-    return read();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return request();
   }
 }
-export async function markets(): Promise<Data> {
-  const seq = (await retry(() => server.getLatestLedger())).sequence;
+
+function decodeUpdate({ topic, value }: FeedEvent) {
+  if (topic.length < 3) return;
+  try {
+    if (scValToNative(topic[1]) !== "update") return;
+    const timestamp: unknown = scValToNative(topic[2]);
+    if (typeof timestamp !== "bigint" && typeof timestamp !== "number") return;
+    const time = Number(timestamp);
+    const payload: unknown = scValToNative(value);
+    if (
+      Number.isSafeInteger(time) &&
+      time > 0 &&
+      isRecord(payload) &&
+      Array.isArray(payload.update_data)
+    ) {
+      return { time, entries: payload.update_data };
+    }
+    return undefined;
+  } catch {
+    // One undecodable event should not drop the rest of the ledger range.
+    return;
+  }
+}
+
+export function priceSeries(feed: Feed, events: FeedEvent[]): Data["series"] {
+  const points = new Map<string, Map<number, number>>();
+  for (const event of events) {
+    const update = decodeUpdate(event);
+    if (!update) continue;
+    for (const entry of update.entries) {
+      if (!Array.isArray(entry)) continue;
+      const [symbol, price] = entry;
+      if (!feedSymbols[feed].has(symbol) || typeof price !== "bigint") continue;
+
+      // Match contracts/src/oracle.rs: 14 decimals truncated to 6 before display.
+      const scaled = price / 100_000_000n;
+      if (scaled <= 0n || scaled >= PRICE_LIMIT) continue;
+      const observations = points.get(symbol) ?? new Map<number, number>();
+      observations.set(update.time, fmt(scaled));
+      points.set(symbol, observations);
+    }
+  }
+
   const series: Data["series"] = {};
-  const pools = fetch(
-    "https://horizon.stellar.org/liquidity_pools/a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088",
-    { signal: AbortSignal.timeout(5500) },
-  )
-    .then((r) => r.json())
-    .then((r) => {
-      const [x, y] = r.reserves;
-      if (
-        x.asset === "native" &&
-        y.asset ===
-          "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
-      )
-        return {
-          price: +y.amount / +x.amount,
-          liquidity: +y.amount * 2,
-          time: Date.parse(r.last_modified_time),
-        };
-    })
-    .catch(() => undefined);
-  await Promise.allSettled(
-    feeds.map(async (id, index) => {
-      const c = new Contract(id);
-      const [base, dec, res] = await Promise.all(
-        ["base", "decimals", "resolution"].map((m) =>
-          retry(() => read(c.call(m))),
-        ),
-      );
-      if (base[1] !== "USD" || dec !== 14 || res !== 300)
-        throw Error("Unexpected oracle configuration");
-      const pages = await Promise.all(
-        [0, 1, 2].map((i) =>
-          retry(() =>
-            server.getEvents({
-              startLedger: seq - 6500 * (i + 1),
-              endLedger: seq - 6500 * i,
-              filters: [{ type: "contract", contractIds: [id] }],
-              limit: 250,
-            }),
-          ).catch(() => ({ events: [] })),
-        ),
-      );
-      for (const page of pages)
-        for (const e of page.events) {
-          if (scValToNative(e.topic[1]) !== "update") continue;
-          const time = Number(scValToNative(e.topic[2]));
-          for (const [name, price] of scValToNative(e.value).update_data) {
-            if (
-              !tickers.includes(name) ||
-              +(tickers.indexOf(name) >= 16) !== index ||
-              price <= 0n
-            )
-              continue;
-            (series[name] ??= []).push([
-              time,
-              Number(price / 100000000n) / 1e6,
-            ]);
-          }
-        }
+  for (const [symbol, observations] of points) {
+    series[symbol] = [...observations].sort(([a], [b]) => a - b);
+  }
+  return series;
+}
+
+async function feedHistory(feed: Feed, latest: number) {
+  const contract = new Contract(feed);
+  const [base, decimals, resolution] = await Promise.all(
+    ["base", "decimals", "resolution"].map((method) =>
+      retryRead(() => read(contract.call(method))),
+    ),
+  );
+  if (
+    !Array.isArray(base) ||
+    base[1] !== "USD" ||
+    decimals !== 14 ||
+    resolution !== EXPIRY_INTERVAL_SECONDS
+  ) {
+    throw Error("Unexpected oracle configuration");
+  }
+
+  // Three windows cover about 27 hours. Merge oldest first so a repeated
+  // observation is replaced by the newer update, regardless of request order.
+  const pages = await Promise.all(
+    [2, 1, 0].map(async (offset) => {
+      const endLedger = latest - LEDGERS_PER_PAGE * offset;
+      if (endLedger <= 1) return [];
+      const page = await retryRead(() =>
+        server.getEvents({
+          startLedger: Math.max(1, endLedger - LEDGERS_PER_PAGE),
+          endLedger,
+          filters: [{ type: "contract", contractIds: [feed] }],
+          limit: 250,
+        }),
+      ).catch(() => undefined);
+      return page?.events ?? [];
     }),
   );
-  if (!series.BTC?.length) throw Error("Missing BTC feed");
-  for (const a of Object.values(series)) a.sort((a, b) => a[0] - b[0]);
-  return { series, amm: await pools };
+  return priceSeries(feed, pages.flat());
+}
+
+// This optional mainnet comparison never supplies a trade or settlement price.
+async function poolComparison(): Promise<Data["amm"]> {
+  const response = await fetch(POOL_URL, { signal: AbortSignal.timeout(5500) });
+  if (!response.ok) return;
+  const pool: unknown = await response.json();
+  if (
+    !isRecord(pool) ||
+    !Array.isArray(pool.reserves) ||
+    typeof pool.last_modified_time !== "string"
+  )
+    return;
+  const [xlm, usdc] = pool.reserves;
+  if (
+    !isRecord(xlm) ||
+    xlm.asset !== "native" ||
+    !isRecord(usdc) ||
+    usdc.asset !== USDC ||
+    typeof xlm.amount !== "string" ||
+    typeof usdc.amount !== "string"
+  )
+    return;
+  const quote = {
+    price: Number(usdc.amount) / Number(xlm.amount),
+    liquidity: Number(usdc.amount) * 2,
+    time: Date.parse(pool.last_modified_time),
+  };
+  return isPoolQuote(quote) ? quote : undefined;
+}
+
+export async function markets(): Promise<Data> {
+  const { sequence } = await retryRead(() => server.getLatestLedger());
+  const [crypto, fiat, amm] = await Promise.all([
+    feedHistory(feeds[0], sequence),
+    feedHistory(feeds[1], sequence).catch(() => ({})),
+    poolComparison().catch(() => undefined),
+  ]);
+  if (!crypto.BTC?.length) throw Error("Missing BTC feed");
+  return { series: { ...crypto, ...fiat }, amm };
 }

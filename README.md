@@ -44,14 +44,13 @@ The app uses saved prices when live data is unavailable. You can still explore t
 
 ### Check the code offline
 
-After `npm ci`, run these commands from the project folder. No server or accounts are needed.
+After `npm ci`, run this from the project folder. No server or accounts are needed.
 
 ```sh
-npm run typecheck
-npm test
+npm run check
 ```
 
-Look for `PASS`. The tests cover 15 proofs, 500 payout cases, encrypted quotes, recovery and missing prices.
+This checks formatting and TypeScript, runs the tests, then builds the app. The tests cover 16 proofs, 500 payout cases, encrypted quotes, recovery, interrupted submissions and missing prices. For a quick check without generating proofs or building the app, run `npm run test:unit`. See the [code map](docs/guide.md#code-map) for the files behind each step.
 
 ## Verify a trade
 
@@ -94,9 +93,12 @@ npx playwright install chromium
 node scripts/layout.mjs --offline
 node scripts/motion.mjs
 npm run bench
+npm run browser:offline
 ```
 
-The offline check simulates a price feed outage and checks both routes at 17 widths. The other checks test motion controls and verify three funding proofs generated in the browser.
+The layout check simulates a price feed outage at 17 widths. The motion and benchmark scripts test animation controls and verify three browser-generated funding proofs.
+
+`npm run browser:offline` restores two disposable test wallets, exchanges an encrypted quote, generates both funding proofs and checks both portfolios. It simulates the price feed, Stellar reads and relay receipt. It sends no transactions.
 
 For a **live** price check, run `node scripts/layout.mjs` without the flag. With a funded sponsor and live prices, `npm run browser` creates two disposable wallets, tests backup recovery, exchanges a quote and opens a Testnet position. It stops after both portfolios sync. Use the terminal demo to see settlement and withdrawals. Finish any terminal demo before using the same sponsor in the browser.
 
@@ -110,7 +112,7 @@ For a **live** price check, run `node scripts/layout.mjs` without the flag. With
 | Negotiate | The buyer shares a request privately. The seller replies with an encrypted offer and a funding proof. | [Quote and vault encryption](src/privacy.ts) |
 | Open | Soroban verifies both Groth16 proofs with BN254 host functions. It locks the premium and cap in one transaction. | [Engine](contracts/src/lib.rs) · [Verifier](contracts/src/verifier.rs) · [Circuits](circuits) |
 | Settle | Either party proves the payoff against a shared batch of 25 Reflector observations. If a price is still missing after two hours, either party can prove a refund. | [Oracle](contracts/src/oracle.rs) · [Payoff](src/protocol.ts) |
-| Withdraw | Each party proves ownership of a note and binds the withdrawal to a Stellar address. | [Exit circuit](circuits/exit.circom) · [Fee relay](src/app/api/relay/route.ts) |
+| Withdraw | Each party proves ownership of a note and binds the withdrawal to a Stellar address. | [Exit circuit](circuits/exit.circom) · [Fee relay](src/server/relay.ts) |
 
 All four contract components share [one Testnet deployment](src/deployment.json). The browser generates proofs locally. Share request codes only with the intended counterparty.
 

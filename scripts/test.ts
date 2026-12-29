@@ -19,15 +19,9 @@ import {
   type Prove,
   type Terms,
 } from "../src/protocol";
-import {
-  request,
-  offer,
-  unpack,
-  backup,
-  restore,
-  create,
-} from "../src/privacy";
-import { expiration, responseTicket, ticketValues } from "../src/app/widgets";
+import { request, offer, unpack, backup, restore } from "../src/privacy";
+import { create } from "../src/vault/wallet";
+import { expiration, responseTicket, ticketValues } from "../src/ticket";
 async function test() {
   const vkey = (name: string) =>
     JSON.parse(readFileSync("public/zk/" + name + ".json", "utf8"));
@@ -115,7 +109,8 @@ async function test() {
   );
   for (let i = 0; i < 500; i++) {
     terms.t[1] = String(i % 2);
-    const p = units(Math.random() * 1e7);
+    // Each direction sees the same 250 prices across the strike and both caps.
+    const p = units(Math.floor(i / 2) * 800);
     const [b, s] = [0, 1].map((side) => BigInt(outcome(terms, p, side)));
     assert(
       b >= 0n && b <= 500000000n && s >= 100000000n && b + s === 600000000n,
@@ -123,19 +118,23 @@ async function test() {
   }
   const a = await create(random(), true),
     b = await create(random(), true);
-  const code = await request(a.v, terms);
-  const req = (await unpack(b.v, code)).req!;
-  const message = await offer(req, {
-    terms,
-    proof: { p: "", s: [tradeId(terms)] },
-  });
+  const { code, state } = await request(a.v, terms);
+  const invitation = await unpack(b.v, code);
+  assert("req" in invitation);
+  const req = invitation.req;
+  const reply = req.terms;
+  // Use a real seller proof for this invitation, not a placeholder.
+  const funding = await fund(prove, reply, 1, notes[1], ring);
+  const message = await offer(req, { terms: reply, proof: funding.proof });
   await assert.rejects(unpack(b.v, message));
-  const raw = await backup(a);
+  const raw = await backup({ ...a, v: state });
   assert(!raw.includes(a.v.wallet!));
   await assert.rejects(restore("wrong", raw));
   const recovered = await restore(a.pass, raw);
-  assert.deepEqual((await unpack(recovered.v, message)).offer?.terms, terms);
-  await assert.rejects(unpack(a.v, message.slice(0, -3) + "x"));
+  const response = await unpack(recovered.v, message);
+  assert("offer" in response);
+  assert.deepEqual(response.offer.terms, reply);
+  await assert.rejects(unpack(state, message.slice(0, -3) + "x"));
   // A seller can cross multiple five-minute boundaries while reviewing a request.
   const before = Date.parse("2026-12-23T14:24:55Z"),
     after = before + 12000;
@@ -168,7 +167,7 @@ async function test() {
   const fx = expiration(16, 1, Date.parse("2026-12-25T23:00:00Z"));
   assert.equal(new Date(fx * 1000).getUTCDay(), 1);
   console.log(
-    "PASS – example, conservation, 15 proofs & altered signals, oracle refund, missing feeds, encrypted exchange and recovery, quote stability, FX weekends.",
+    "PASS – example, conservation, 16 proofs & altered signals, oracle refund, missing feeds, encrypted exchange and recovery, quote stability, FX weekends.",
     elapsed,
     "ms proving",
   );

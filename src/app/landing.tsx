@@ -17,7 +17,7 @@ import { Simulator } from "./simulator";
 import { Discover } from "./widgets";
 
 import { tickers } from "../protocol";
-import type { Data } from "../markets";
+import type { Data } from "../market-data";
 import deployment from "../deployment.json";
 
 export const contractLink =
@@ -137,7 +137,7 @@ type Props = {
   data: Data;
   time: number;
   fresh: boolean;
-  open: (s: string) => void;
+  open: (s: "Trade" | "Discover") => void;
   select: (i: number, examplePut?: boolean) => void;
 };
 export function Landing({ data, time, fresh, open, select }: Props) {

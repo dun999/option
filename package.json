@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "Private prepaid options on Stellar Testnet",
   "scripts": {
-    "test": "tsx scripts/test.ts",
+    "test": "npm run test:unit && npm run test:proofs",
+    "test:unit": "node --import tsx --test tests/*.test.ts",
+    "test:proofs": "tsx scripts/test.ts",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"scripts/**/*.ts\" \"tests/**/*.ts\"",
+    "check": "npm run format:check && npm run typecheck && npm test && npm run build",
     "typecheck": "tsc --noEmit",
     "build": "next build --webpack",
     "preview": "npm run build && npm start -- -H 127.0.0.1 -p 3147",
@@ -15,6 +19,7 @@
     "keeper": "tsx scripts/keeper.ts",
     "accounts": "node scripts/accounts.mjs",
     "bench": "tsx scripts/bench.ts",
+    "browser:offline": "tsx scripts/browser.mjs --offline",
     "browser": "node scripts/browser.mjs",
     "inspect": "tsx scripts/inspect.ts",
     "cache": "tsx scripts/cache.ts"

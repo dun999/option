@@ -16,12 +16,12 @@ const green = "var(--green)",
 const stamp = (t: number) => new Date(t).toISOString().slice(11, 16);
 function usePlot() {
   const ref = useRef<HTMLDivElement>(null);
-  const [size, set] = useState([750, 300]);
-  const [hover, H] = useState<number>();
+  const [size, setSize] = useState([750, 300]);
+  const [hover, setHover] = useState<number>();
   useEffect(() => {
     const el = ref.current!;
     const obs = new ResizeObserver(() =>
-      set([el.clientWidth, el.clientHeight]),
+      setSize([el.clientWidth, el.clientHeight]),
     );
     obs.observe(el);
     return () => obs.disconnect();
@@ -31,9 +31,9 @@ function usePlot() {
     w: size[0],
     h: size[1],
     hover,
-    onMouseLeave: () => H(undefined),
+    onMouseLeave: () => setHover(undefined),
     onMouseMove: (e: React.MouseEvent) =>
-      H(e.clientX - e.currentTarget.getBoundingClientRect().left),
+      setHover(e.clientX - e.currentTarget.getBoundingClientRect().left),
   };
 }
 export function Price({
@@ -46,8 +46,8 @@ export function Price({
   setPeriod: (n: number) => void;
 }) {
   const { w, h, hover, ...bind } = usePlot();
-  const [full, F] = useState(false),
-    [fill, G] = useState(true);
+  const [full, setFull] = useState(false),
+    [fill, setFill] = useState(true);
   const data = points.slice(-period * 12 - 1);
   const left = 4,
     right = w - (w < 450 ? 66 : 88),
@@ -94,7 +94,7 @@ export function Price({
           <button
             className="icon"
             title="Toggle chart fill"
-            onClick={() => G(!fill)}
+            onClick={() => setFill(!fill)}
           >
             {fill ? <AreaChart /> : <ChartNoAxesCombined />}
           </button>
@@ -102,7 +102,7 @@ export function Price({
           <button
             className="icon"
             title="Toggle expanded view"
-            onClick={() => F(!full)}
+            onClick={() => setFull(!full)}
           >
             {full ? <Minimize2 /> : <Maximize2 />}
           </button>

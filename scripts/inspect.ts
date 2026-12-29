@@ -1,7 +1,7 @@
 import { server, calls, read, send } from "../src/chain";
 import { Keypair, scValToNative, Address } from "@stellar/stellar-sdk";
 import { strict as assert } from "node:assert";
-import { now } from "../src/protocol";
+import { now, MARKET_COUNT, EXPIRY_INTERVAL_SECONDS } from "../src/protocol";
 import deployment from "../src/deployment.json";
 async function run() {
   const hashes = process.argv.slice(2);
@@ -15,10 +15,12 @@ async function run() {
   for (const hash of hashes) {
     if (hash === "oracle") {
       process.loadEnvFile(".env.local");
-      const t = Math.floor(now() / 300) * 300 - 8100;
+      const t =
+        Math.floor(now() / EXPIRY_INTERVAL_SECONDS) * EXPIRY_INTERVAL_SECONDS -
+        8100;
       const sponsor = Keypair.fromSecret(process.env.SPONSOR_SECRET!);
-      const hash = await send(sponsor, calls.sample(t, 0, 25));
-      const px = (await read(calls.batch(t))).map(BigInt);
+      const hash = await send(sponsor, calls.sample(t, 0, MARKET_COUNT));
+      const px = await read(calls.batch(t));
       console.log(
         "Archived batch",
         hash,
@@ -39,16 +41,26 @@ async function run() {
           ". Confirm the hash or use a fresh demo if the transaction has aged out.",
       );
     assert.equal(r.status, "SUCCESS", "Transaction failed on Testnet");
-    const tx = (r.envelopeXdr as any).v1.tx;
-    const op =
-      tx.operations[0].body.invokeHostFunctionOp.hostFunction.invokeContract;
+    const envelope = r.envelopeXdr;
+    assert(envelope.type === "envelopeTypeTx");
+    const { operations } = envelope.v1.tx;
+    assert.equal(operations.length, 1);
+    const { body } = operations[0];
+    assert(body.type === "invokeHostFunction");
+    const { hostFunction } = body.invokeHostFunctionOp;
+    assert(hostFunction.type === "hostFunctionTypeInvokeContract");
+    const op = hostFunction.invokeContract;
     assert.equal(
       Address.fromScAddress(op.contractAddress).toString(),
       deployment.id,
     );
     const method = String(op.functionName);
-    const args = op.args.map((x: any) => scValToNative(x));
-    const shape = args.map((x: any) =>
+    const args = op.args.map((x) => {
+      const value: unknown = scValToNative(x);
+      assert(Array.isArray(value) || value instanceof Uint8Array);
+      return value;
+    });
+    const shape = args.map((x) =>
       Array.isArray(x) ? x.length + " scalars" : x.length + " bytes",
     );
     console.log(hash, r.ledger, method, shape);
@@ -59,6 +71,7 @@ async function run() {
         "256 bytes",
         "10 scalars",
       ]);
+      assert(Array.isArray(args[1]) && Array.isArray(args[3]));
       assert.equal(args[1][0], args[3][0]);
       assert.equal(args[1][3], args[3][3]);
       assert.equal(args[1][4], args[3][4]);
