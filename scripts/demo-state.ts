@@ -12,6 +12,7 @@ import {
   parseTrade,
   random,
   matchesFunding,
+  tickers,
   commitment,
   nf,
   units,
@@ -20,7 +21,20 @@ import {
   type Terms,
 } from "../src/protocol";
 
-export type Product = "call" | "put";
+// Reflector has no DAI price on Testnet, so the refund trade meets a real
+// outage: no price arrives and both traders get their money back.
+const products = {
+  call: { market: "BTC", put: false, strike: 40_000, quantity: 0.025 },
+  put: { market: "BTC", put: true, strike: 52_000, quantity: 0.025 },
+  refund: { market: "DAI", put: false, strike: 1, quantity: 1000 },
+};
+export type Product = keyof typeof products;
+export const isProduct = (value: string): value is Product =>
+  Object.hasOwn(products, value);
+export function product(kind: Product) {
+  const { market, ...rest } = products[kind];
+  return { ...rest, ticker: market, market: tickers.indexOf(market) };
+}
 export type Pair<T> = [buyer: T, seller: T];
 export type Wallets = { notes: Pair<Note>; keys: Pair<string> };
 
@@ -82,10 +96,11 @@ function validState(value: unknown, kind: Product): value is Wallets | Trade {
   )
     return false;
   const trade = parseTrade(terms);
+  const expected = product(kind);
   const notes = value.notes;
   return (
-    trade.market === 0 &&
-    trade.put === (kind === "put") &&
+    trade.market === expected.market &&
+    trade.put === expected.put &&
     trade.buyerKey === key(value.keys[0]) &&
     trade.sellerKey === key(value.keys[1]) &&
     openArgs.every(

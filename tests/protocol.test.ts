@@ -117,6 +117,7 @@ test("demo checkpoints preserve both notes and reject mismatched or truncated re
   assert.deepEqual(await readdir(directory), ["demo-call.json"]);
   assert.deepEqual(loadDemo(path, "call"), trade);
   assert.throws(() => loadDemo(path, "put"), /Cannot resume/);
+  assert.throws(() => loadDemo(path, "refund"), /Cannot resume/);
   trade.change[0].value = "0";
   saveDemo(path, trade);
   assert.throws(() => loadDemo(path, "call"), /Cannot resume/);

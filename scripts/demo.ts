@@ -7,16 +7,12 @@ import {
   loadDemo,
   saveDemo,
   newWallets,
+  isProduct,
+  product,
 } from "./demo-state";
 import { Keypair } from "@stellar/stellar-sdk";
 import { prove as proveOffline } from "../src/server/prover";
-import {
-  read as readOnce,
-  type Query,
-  calls as c,
-  send,
-  prepare,
-} from "../src/chain";
+import { read, calls as c, send, prepare } from "../src/chain";
 import {
   payoutSalt,
   type Terms,
@@ -24,6 +20,7 @@ import {
   PRICE_LIMIT,
   MARKET_COUNT,
   EXPIRY_INTERVAL_SECONDS,
+  PRICE_WINDOW_SECONDS,
   parseTrade,
   commitment,
   nf,
@@ -61,7 +58,7 @@ const prove: Prove = async (name, witness) => {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // The SDK also reports a failed account lookup as "Account not found".
 const networkFailure =
-  /fetch failed|ECONNRESET|ETIMEDOUT|timeout|^Account not found:/i;
+  /fetch failed|ECONNRESET|ETIMEDOUT|timeout|not responding|^Account not found:/i;
 // Retry only read-only RPC requests. A failed send needs an on-chain status check.
 async function retryRead<T>(rpc: () => Promise<T>) {
   for (let attempt = 0; ; attempt++) {
@@ -83,7 +80,6 @@ async function retryRead<T>(rpc: () => Promise<T>) {
     }
   }
 }
-const read = <T>(op: Query<T>) => retryRead(() => readOnce(op));
 const simulate = (op: Parameters<typeof prepare>[1]) =>
   retryRead(() => prepare(sponsor.publicKey(), op));
 // Each attack must fail for its own reason, not because of a malformed call.
@@ -112,14 +108,12 @@ const NOTE_SPENT = 10;
 const WRONG_RECIPIENT = 15;
 async function run() {
   const kind = process.argv[2] || "call";
-  assert(
-    kind === "call" || kind === "put",
-    "Run npm run demo -- call or npm run demo -- put",
-  );
+  assert(isProduct(kind), "Run npm run demo -- call, put or refund");
   fs.mkdirSync("build", { recursive: true });
   const path = demoPath(kind);
   console.log(
-    "Stellar Testnet · BTC",
+    "Stellar Testnet ·",
+    product(kind).ticker,
     kind,
     fs.existsSync(path) ? "· resuming saved demo" : "· new demo",
   );
@@ -127,6 +121,7 @@ async function run() {
   if (!fs.existsSync(path)) saveDemo(path, checkpoint);
   const trade = await openTrade(kind, path, checkpoint);
   await verifyOpening(kind, trade);
+  if (kind === "refund" && (await awaitingRefund(trade))) return;
   const outputs = await settleTrade(kind, path, trade);
   await withdrawPayouts(kind, trade, outputs);
 }
@@ -161,14 +156,15 @@ async function openTrade(
   const recent = (await read(c.recent())).map(String);
   const expiry =
     Math.ceil((now() + 80) / EXPIRY_INTERVAL_SECONDS) * EXPIRY_INTERVAL_SECONDS;
+  const { market, put, strike, quantity } = product(kind);
   const terms: Terms = {
     expiry,
     deadline: expiry - 5,
     t: [
-      "0",
-      kind === "put" ? "1" : "0",
-      units(kind === "put" ? 52000 : 40000),
-      units(0.025),
+      String(market),
+      put ? "1" : "0",
+      units(strike),
+      units(quantity),
       units(100),
       units(500),
       ...wallets.keys.map(key),
@@ -200,8 +196,11 @@ async function openTrade(
 async function verifyOpening(kind: Product, trade: Trade) {
   const { terms } = trade,
     id = tradeId(terms);
-  await refused(c.open(...trade.openArgs), TRADE_EXISTS);
-  console.log("Replay rejected");
+  // After the deadline the contract refuses every opening as an expired quote.
+  if (now() < terms.deadline) {
+    await refused(c.open(...trade.openArgs), TRADE_EXISTS);
+    console.log("Replay rejected");
+  }
   if (now() < terms.expiry) {
     const bad = {
       p: "0".repeat(512),
@@ -209,6 +208,7 @@ async function verifyOpening(kind: Product, trade: Trade) {
     };
     await refused(c.settle(bad), NOT_EXPIRED);
     console.log("Early settlement rejected");
+    if (kind === "refund") return;
     const checkAt = terms.expiry + (kind === "put" ? 105 : 45);
     console.log(
       "Waiting for Reflector. First check at",
@@ -216,6 +216,23 @@ async function verifyOpening(kind: Product, trade: Trade) {
     );
     await wait(1000 * (checkAt - now()));
   }
+}
+
+// A missing price can still arrive for two hours. Until then neither trader can
+// force a refund, so stop here and let the same command resume the trade.
+async function awaitingRefund({ terms }: Trade) {
+  const refundAt = terms.expiry + PRICE_WINDOW_SECONDS + 10;
+  if (now() >= refundAt) return false;
+  if (now() >= terms.expiry) {
+    const prices = Array<string>(MARKET_COUNT).fill("0");
+    await refused(c.settle(await settle(prove, terms, prices)), INVALID_PROOF);
+    console.log("Refund before the window closes rejected");
+  }
+  console.log(
+    "No price expected. Run npm run demo -- refund again after",
+    new Date(refundAt * 1000).toISOString(),
+  );
+  return true;
 }
 
 function payouts({ keys, terms }: Trade, price: string): Pair<Note> {
@@ -234,23 +251,25 @@ async function settleTrade(
   trade: Trade,
 ): Promise<Pair<Note>> {
   const { terms } = trade;
+  const { market, ticker } = product(kind);
   const id = tradeId(terms);
   const pricesAtExpiry = async () =>
     (await read(c.batch(terms.expiry))).map(String);
   if ((await read(c.status(id))) === 2) {
     trade.settled ??= "confirmed";
-    trade.outputs = payouts(trade, (await pricesAtExpiry())[0]);
+    trade.outputs = payouts(trade, (await pricesAtExpiry())[market]);
   } else if (!trade.settled) {
     for (let attempt = 0; attempt < 40; attempt++) {
       const prices = await pricesAtExpiry();
-      if (BigInt(prices[0]) < PRICE_LIMIT) {
+      const price = prices[market];
+      if (BigInt(price) < PRICE_LIMIT) {
         console.log(
-          prices[0] === "0"
+          price === "0"
             ? "Missing price, refunding"
-            : "BTC at expiry · $" + fmt(prices[0]),
+            : ticker + " at expiry · $" + fmt(price),
         );
         const proof = await settle(prove, terms, prices);
-        trade.outputs = payouts(trade, prices[0]);
+        trade.outputs = payouts(trade, price);
         assert.deepEqual(proof.s.slice(1, 3), trade.outputs.map(commitment));
         trade.settled = await exec(
           kind === "put" ? "Settle (seller)" : "Settle (buyer)",
