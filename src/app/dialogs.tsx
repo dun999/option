@@ -4,7 +4,7 @@ import { fmt, tickers } from "../protocol";
 import type { Data } from "../market-data";
 import type { Offer } from "../vault/model";
 import type { Dialog } from "./use-navigation";
-import { TermsView, utc } from "./terms-view";
+import { countdown, TermsView } from "./terms-view";
 import { Coin } from "./widgets";
 import { money } from "./charts";
 
@@ -14,6 +14,7 @@ export function Dialogs({
   setModal,
   busy,
   data,
+  time,
   select,
   offer,
   accept,
@@ -23,6 +24,7 @@ export function Dialogs({
   setModal: (next: Dialog) => void;
   busy: string;
   data: Data;
+  time: number;
   select: (i: number) => void;
   offer?: Offer;
   accept: (reply: Offer) => void;
@@ -31,6 +33,7 @@ export function Dialogs({
   const [query, setQuery] = useState("");
   const [pass, setPass] = useState("");
   const [restored, setRestored] = useState("");
+  const firmFor = offer ? offer.terms.deadline - Math.floor(time / 1000) : 0;
   const authenticate = (kind: Login) =>
     onLogin(kind, pass, kind === "Restore" ? restored : undefined);
   return (
@@ -92,11 +95,13 @@ export function Dialogs({
           <>
             <TermsView terms={offer.terms} graph />
             <p>
-              Check all terms before accepting. You can lose the full premium.
-              Offer expires {utc(offer.terms.deadline)}.
+              Check all terms before accepting. You can lose the full premium.{" "}
+              {firmFor > 0
+                ? `This price is firm for ${countdown(firmFor)}.`
+                : "This offer has expired. Request a new one."}
             </p>
             <button
-              disabled={!!busy}
+              disabled={!!busy || firmFor <= 0}
               className="primary"
               onClick={() => accept(offer)}
             >
@@ -168,6 +173,10 @@ export function Dialogs({
                 >
                   Create local Testnet wallet
                 </button>
+                <small>
+                  A local wallet is funded with test credits for you. This takes
+                  about 30 seconds.
+                </small>
               </>
             )}
             <button

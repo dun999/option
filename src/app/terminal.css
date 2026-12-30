@@ -1460,3 +1460,80 @@ textarea {
     font-size: 12px;
   }
 }
+/* Public record beside private terms */
+.estimate output {
+  flex: 1;
+  color: var(--ink);
+}
+.terms button:disabled:hover {
+  background: none;
+  color: var(--muted);
+  border-color: var(--border);
+}
+.ledger {
+  display: grid;
+  gap: 18px;
+  border-top: 1px solid var(--rule);
+  padding-top: 20px;
+}
+.ledger table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+.ledger th,
+.ledger td {
+  padding: 11px 12px 11px 0;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 450;
+}
+.ledger thead th,
+.ledger tbody th {
+  color: var(--muted);
+}
+.ledger thead th {
+  font-size: 12px;
+  padding-top: 0;
+}
+.ledger tr > :nth-child(2) {
+  color: var(--ink);
+}
+.ledger .hiddenValue {
+  color: var(--green);
+  white-space: nowrap;
+}
+.ledger .hiddenValue svg {
+  display: inline;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+.ledger .publicValue {
+  font: 13px var(--mono);
+}
+.ledger .verdict {
+  display: flex;
+  gap: 9px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ledger .verdict svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--green);
+}
+.ledger .verdict.red svg {
+  color: var(--red);
+}
+.ledger a svg {
+  display: inline;
+  vertical-align: -2px;
+}
+@media (max-width: 480px) {
+  .ledger table {
+    font-size: 13px;
+  }
+  .ledger .hiddenValue svg {
+    display: none;
+  }
+}

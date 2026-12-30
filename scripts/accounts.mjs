@@ -1,16 +1,19 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import fs from "node:fs";
-if (!fs.existsSync(".env.local")) {
-  const accounts = ["SPONSOR", "BUYER", "SELLER"].map((role) => [
-    role,
-    Keypair.random(),
-  ]);
-  fs.writeFileSync(
-    ".env.local",
-    accounts.map(([role, k]) => role + "_SECRET=" + k.secret()).join("\n") +
-      "\n",
-    { flag: "wx", mode: 0o600 },
+const roles = ["SPONSOR", "DEALER", "BUYER", "SELLER"];
+
+// Add only the keys that are missing. Never replace one that may hold a
+// position.
+const saved = fs.existsSync(".env.local")
+  ? fs.readFileSync(".env.local", "utf8")
+  : "";
+const missing = roles.filter((role) => !saved.includes(role + "_SECRET="));
+if (missing.length) {
+  const separator = saved && !saved.endsWith("\n") ? "\n" : "";
+  const lines = missing.map(
+    (role) => role + "_SECRET=" + Keypair.random().secret() + "\n",
   );
+  fs.appendFileSync(".env.local", separator + lines.join(""), { mode: 0o600 });
 }
 process.loadEnvFile(".env.local");
 async function request(service, url) {
@@ -22,7 +25,7 @@ async function request(service, url) {
   }
 }
 
-for (const role of ["SPONSOR", "BUYER", "SELLER"]) {
+for (const role of roles) {
   try {
     const addr = Keypair.fromSecret(process.env[role + "_SECRET"]).publicKey();
     console.log(role, addr);

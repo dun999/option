@@ -1,23 +1,33 @@
 import { useState } from "react";
 import { calls, read } from "../chain";
 import { backup, persist, hasVault, restore } from "../privacy";
-import { fmt, units, newNote, exit, commitment, type Note } from "../protocol";
 import {
+  fmt,
+  units,
+  newNote,
+  exit,
+  commitment,
+  tradeId,
+  type Note,
+} from "../protocol";
+import {
+  client,
   create,
+  fundWallet,
   walletSend,
-  prove,
-  relay,
-  recent,
   recipient,
 } from "../vault/wallet";
 import type { State, Session, Deal } from "../vault/model";
-import { coveringNote, syncVault, reservedInputs } from "../vault/sync";
+import { coveringNote, ledger, syncVault, reservedInputs } from "../vault/sync";
 import { openPosition, settlePosition } from "../vault/trades";
 import { short, download } from "./download";
 import { money } from "./charts";
 import type { Login } from "./dialogs";
 import type { useTask } from "./use-task";
 import type { useNavigation } from "./use-navigation";
+import { useSettlementWatch } from "./use-settlement-watch";
+
+const STARTING_DEPOSIT = 1000;
 
 type Snapshot = { session: Session; balance: number; available: Note[] };
 
@@ -67,6 +77,20 @@ export function useVault(
     });
   }
 
+  // Save the note's secret before sending, or an interrupted deposit is lost.
+  async function shield(session: Session, value: string) {
+    const note = newNote(value);
+    const { v } = session;
+    const next = { ...session, v: { ...v, notes: [...v.notes, note] } };
+    await commit({
+      session: next,
+      balance: snapshot?.balance ?? 0,
+      available: snapshot?.available ?? [],
+    });
+    await walletSend(v, note);
+    return next;
+  }
+
   const login = (kind: Login, pass: string, raw?: string) =>
     run("Opening vault", async () => {
       const session =
@@ -83,17 +107,19 @@ export function useVault(
         return;
       await commit({ session, balance: 0, available: [] });
       setModal("");
-      if (kind === "Local") {
-        setBusy("Funding Testnet wallet");
-        const response = await fetch(
-          "https://friendbot.stellar.org/?addr=" + session.v.address,
-          { signal: AbortSignal.timeout(30000) },
-        );
-        if (!response.ok)
-          throw Error("Friendbot unavailable. Retry XLM funding in Vault.");
+      if (kind !== "Local") {
+        await sync(session);
+        setToast("Vault unlocked");
+        return;
       }
-      await sync(session);
-      setToast("Vault unlocked");
+      // A local wallet only ever holds test credits, so make it ready to trade.
+      setBusy("Funding Testnet wallet");
+      await fundWallet(session.v.address);
+      setBusy("Claiming test USD");
+      await walletSend(session.v);
+      setBusy("Shielding $" + money(STARTING_DEPOSIT, 0));
+      await sync(await shield(session, units(STARTING_DEPOSIT)));
+      setToast("Wallet ready to trade");
     });
 
   async function choose(minimum: string) {
@@ -117,18 +143,19 @@ export function useVault(
     });
   const deposit = () =>
     run("Shielding funds", async () => {
-      const { v } = current().session;
-      const note = newNote(units(amount));
-      const saved = await save({ ...v, notes: [...v.notes, note] });
-      await walletSend(v, note);
-      await sync(saved.session);
+      await sync(await shield(current().session, units(amount)));
       setToast("Shielded note received");
     });
   const spend = (note: Note) =>
     run("Proving withdrawal", async () => {
       const { v } = current().session;
-      const proof = await exit(prove, note, await recent(), recipient(v));
-      await relay("withdraw", v.address, proof);
+      const proof = await exit(
+        client.prove,
+        note,
+        await client.recent(),
+        recipient(v),
+      );
+      await client.relay("withdraw", v.address, proof);
       await sync();
       setToast("Returned to public test USD balance");
     });
@@ -139,16 +166,28 @@ export function useVault(
     });
   const finish = (deal: Deal) =>
     run("Checking expiry", async () => {
-      await settlePosition(deal, () => setBusy("Proving settlement"));
+      try {
+        await settlePosition(client, deal, () => setBusy("Proving settlement"));
+      } catch (cause) {
+        // The other trader may have settled while this proof was running.
+        if ((await ledger.status(tradeId(deal.terms))) !== 2) throw cause;
+      }
       await sync();
       setToast("Settlement confirmed");
     });
   const retryOpen = (deal: Deal) =>
     run("Retrying submission", async () => {
-      const next = await openPosition(current().session.v, deal, true);
+      const next = await openPosition(client, current().session.v, deal, true);
       const saved = await save(next);
       await sync(saved.session);
     });
+
+  useSettlementWatch(state?.deals, () =>
+    run("Position settled. Syncing", async () => {
+      await sync();
+      setToast("Position settled");
+    }),
+  );
 
   return {
     state,

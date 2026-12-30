@@ -1,8 +1,17 @@
-import { isRecord } from "../validation";
 import { Keypair, Transaction, StrKey } from "@stellar/stellar-sdk";
-import { calls, prepare, submit, networkPassphrase, read } from "../chain";
-import { pack, type Note, type Proof, type Prove } from "../protocol";
+import {
+  calls,
+  prepare,
+  submit,
+  networkPassphrase,
+  recentNotes,
+  server,
+} from "../chain";
+import { pack, type Note, type Prove } from "../protocol";
 import { type Session, type State } from "./model";
+import { createRelayClient } from "./relay-client";
+import { ledger } from "./sync";
+import type { Client } from "./trades";
 
 export async function create(pass: string, local: boolean): Promise<Session> {
   if (pass.length < 10) throw Error("Use at least 10 characters");
@@ -25,6 +34,21 @@ export async function create(pass: string, local: boolean): Promise<Session> {
     pass,
   };
 }
+// Friendbot confirms before every RPC node has seen the new account.
+export async function fundWallet(address: string) {
+  const response = await fetch(
+    "https://friendbot.stellar.org/?addr=" + address,
+    { signal: AbortSignal.timeout(30_000) },
+  );
+  if (!response.ok)
+    throw Error("Friendbot unavailable. Retry XLM funding in Vault.");
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (await server.getAccount(address).catch(() => undefined)) return;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw Error("Testnet has not confirmed the new account. Sync and retry.");
+}
+
 export async function walletSend(v: State, deposit?: Note) {
   const t = await prepare(
     v.address,
@@ -43,39 +67,13 @@ export async function walletSend(v: State, deposit?: Note) {
   return submit(new Transaction(result.signedTxXdr, networkPassphrase));
 }
 
-type RelayCommand =
-  | ["open", Proof, Proof]
-  | ["settle", Proof]
-  | ["withdraw", string, Proof]
-  | ["sample", number];
-
-export async function relay(
-  ...[method, ...args]: RelayCommand
-): Promise<string> {
-  const response = await fetch("/api/relay", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ method, args }),
-  });
-  if (response.status === 429)
-    throw Error("Sponsor busy. Retry in one minute.");
-  const result: unknown = await response.json();
-  if (response.ok && isRecord(result) && typeof result.hash === "string")
-    return result.hash;
-  if (isRecord(result) && typeof result.error === "string")
-    throw Error(result.error);
-  throw Error(
-    "Testnet could not confirm this operation. Sync the vault and check the quote deadline before retrying.",
-  );
-}
-
 declare global {
   interface Window {
     snarkjs?: Pick<typeof import("snarkjs"), "groth16">;
   }
 }
 
-export const prove: Prove = async (name, w) => {
+const prove: Prove = async (name, w) => {
   const lib = window.snarkjs;
   if (!lib) throw Error("Proof library loading. Retry in a moment.");
   return pack(
@@ -89,5 +87,10 @@ export const prove: Prove = async (name, w) => {
     ),
   );
 };
-export const recent = async () => (await read(calls.recent())).map(String);
+export const client: Client = {
+  prove,
+  recent: recentNotes,
+  relay: createRelayClient("/api/relay"),
+  ledger,
+};
 export const recipient = (v: State) => StrKey.decodeEd25519PublicKey(v.address);

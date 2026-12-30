@@ -10,18 +10,30 @@ import {
   isTerms,
   type Terms,
 } from "./protocol";
-import type { Data } from "./market-data";
+import type { Data, PricePoint } from "./market-data";
+import { dealerPremium } from "./pricing";
 
-export const DURATIONS = [1, 4, 24, 168, 720] as const;
+// Hours until expiry. The shortest lets a whole trade finish within minutes.
+export const DURATIONS = [1 / 12, 1, 4, 24, 168, 720] as const;
+export function durationLabel(hours: number) {
+  if (hours < 1) return Math.round(hours * 60) + "M";
+  return hours < 24 ? hours + "H" : hours / 24 + "D";
+}
+// Quote large prices to the cent and small ones to six significant digits.
+export const spotStrike = (spot: number) =>
+  String(spot >= 1000 ? +spot.toFixed(2) : +spot.toPrecision(6));
+
+// A 1% move past the strike reaches the cap, which is a realistic range for a
+// trade that lasts minutes.
 export function initialTicket(): Ticket {
   return {
     i: 0,
     put: false,
-    term: 168,
+    term: DURATIONS[0],
     strike: "45000",
-    exposure: "1000",
-    premium: "100",
-    cap: "500",
+    exposure: "10000",
+    premium: "20",
+    cap: "100",
   };
 }
 
@@ -34,6 +46,13 @@ export function allowed(data: Data, i: number, now: number) {
     a.at(-2)![0] > now - 1800000
   );
 }
+// Forex and gold do not trade at weekends. The daily window is conservative.
+export function isMarketOpen(index: number, date: Date) {
+  if (index < FIAT_MARKET_START) return true;
+  const hour = date.getUTCHours();
+  return ![0, 6].includes(date.getUTCDay()) && hour >= 1 && hour < 21;
+}
+
 export function expiration(index: number, term: number, time: number) {
   const target = time / 1000 + term * 3600;
   const d = new Date(
@@ -41,14 +60,7 @@ export function expiration(index: number, term: number, time: number) {
       EXPIRY_INTERVAL_SECONDS *
       1000,
   );
-  if (index >= FIAT_MARKET_START) {
-    while (
-      [0, 6].includes(d.getUTCDay()) ||
-      d.getUTCHours() >= 21 ||
-      d.getUTCHours() < 1
-    )
-      d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0);
-  }
+  while (!isMarketOpen(index, d)) d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0);
   return d.getTime() / 1000;
 }
 export type Ticket = {
@@ -113,6 +125,30 @@ export function ticketValues(
     (respond ? ticket.requestedExpiry : undefined) ??
     expiration(ticket.i, ticket.term, time);
   return { exposure, quantity, expiry };
+}
+
+// What the dealer would charge at the latest price. The firm quote can differ
+// if the oracle updates first.
+export function estimatePremium(
+  ticket: Ticket,
+  points: PricePoint[],
+  time: number,
+) {
+  const spot = points.at(-1)?.[1] ?? 0;
+  const { quantity, expiry } = ticketValues(ticket, spot, time, false);
+  if (!(+ticket.strike > 0 && +ticket.cap > 0) || quantity === "0") return "0";
+  const premium = dealerPremium(
+    ticket.i,
+    {
+      put: ticket.put,
+      strike: units(ticket.strike),
+      quantity,
+      cap: units(ticket.cap),
+    },
+    points,
+    expiry - time / 1000,
+  );
+  return String(fmt(premium));
 }
 
 // Build exactly the values shown by the ticket. Expiry is in ledger seconds,

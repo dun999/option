@@ -1,4 +1,3 @@
-import { calls, read } from "../chain";
 import { request, offer } from "../privacy";
 import {
   fund,
@@ -11,13 +10,25 @@ import {
   PRICE_LIMIT,
   type Terms,
   type Note,
+  type Prove,
 } from "../protocol";
-import { prove, recent, relay } from "./wallet";
+import type { Relay } from "./relay-client";
 import type { State, Deal, RequestData, Offer } from "./model";
+import type { Ledger } from "./sync";
 
 type ChooseNote = (minimum: string) => Promise<Note>;
 
+// The browser and the dealer run the same trade steps with their own prover
+// and route to the fee sponsor.
+export type Client = {
+  prove: Prove;
+  recent: () => Promise<string[]>;
+  relay: Relay;
+  ledger: Pick<Ledger, "status" | "prices">;
+};
+
 export async function prepareQuote(
+  { prove, recent }: Client,
   state: State,
   draft: Terms,
   invitation: RequestData | undefined,
@@ -37,6 +48,7 @@ export async function prepareQuote(
 }
 
 export async function prepareOpening(
+  { prove, recent }: Client,
   state: State,
   reply: Offer,
   choose: ChooseNote,
@@ -62,6 +74,7 @@ export async function prepareOpening(
 }
 
 export async function openPosition(
+  { relay, ledger }: Client,
   state: State,
   candidate: Deal,
   retry = false,
@@ -72,7 +85,7 @@ export async function openPosition(
   if (!deal?.retry) throw Error("Missing saved opening");
   if (deal.status !== 0) return state;
   if (deal.terms.deadline <= now()) throw Error("Quote expired");
-  if (retry && (await read(calls.status(id))) !== 0) return state;
+  if (retry && (await ledger.status(id)) !== 0) return state;
   const hash = await relay("open", ...deal.retry);
   return {
     ...state,
@@ -82,12 +95,16 @@ export async function openPosition(
   };
 }
 
-export async function settlePosition({ terms }: Deal, onProving: () => void) {
+export async function settlePosition(
+  { prove, relay, ledger }: Client,
+  { terms }: Deal,
+  onProving: () => void = () => {},
+) {
   const { market, expiry } = parseTrade(terms);
-  let prices = await read(calls.batch(expiry));
+  let prices = await ledger.prices(expiry);
   if (prices[market] >= PRICE_LIMIT) {
     await relay("sample", expiry);
-    prices = await read(calls.batch(expiry));
+    prices = await ledger.prices(expiry);
   }
   onProving();
   const proof = await settle(prove, terms, prices.map(String));

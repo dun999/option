@@ -5,6 +5,9 @@ import { Coin } from "./widgets";
 export const utc = (s: number) =>
   new Date(s * 1000).toUTCString().slice(5, 22) + " UTC";
 
+export const countdown = (seconds: number) =>
+  `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+
 export function summary(terms: Terms) {
   const { market, put, strike } = parseTrade(terms);
   return (

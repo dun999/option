@@ -1,6 +1,9 @@
 import type { xdr } from "@stellar/stellar-sdk";
 import { calls } from "../chain";
+import { ContractError } from "../contract-errors";
 import { isScalar, MARKET_COUNT, type Proof } from "../protocol";
+import { RELAY_UNCONFIRMED } from "../vault/relay-client";
+import { sameHost } from "./same-host";
 import { isExpiry } from "./snapshots";
 
 const MAX_REQUESTS_PER_MINUTE = 15;
@@ -61,14 +64,6 @@ function parseCommand(input: unknown, time: number): Command {
   throw Error("Unsupported relay operation");
 }
 
-function sameHost(req: Request) {
-  const origin = req.headers.get("origin");
-  if (!origin) return true;
-  return (
-    URL.canParse(origin) && new URL(origin).host === req.headers.get("host")
-  );
-}
-
 type Send = (operation: xdr.Operation) => Promise<string>;
 
 export function createRelay(
@@ -116,14 +111,12 @@ export function createRelay(
         }
       }
       return Response.json({ hash });
-    } catch {
-      return Response.json(
-        {
-          error:
-            "Testnet could not confirm this operation. Sync the vault and check the quote deadline before retrying.",
-        },
-        { status: 409 },
-      );
+    } catch (cause) {
+      // Contract messages are safe to share. Other failures may not be, and
+      // the transaction could still have reached the ledger.
+      const error =
+        cause instanceof ContractError ? cause.message : RELAY_UNCONFIRMED;
+      return Response.json({ error }, { status: 409 });
     }
   };
 }

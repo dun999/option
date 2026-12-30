@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   LockKeyhole,
@@ -9,10 +9,20 @@ import {
 } from "lucide-react";
 import deployment from "../deployment.json";
 import { unpack } from "../privacy";
-import { fmt, now, parseTrade, tickers } from "../protocol";
-import { allowed, initialTicket, draftTerms, responseTicket } from "../ticket";
+import { fmt, now, parseTrade, tickers, type Terms } from "../protocol";
+import {
+  allowed,
+  initialTicket,
+  draftTerms,
+  estimatePremium,
+  responseTicket,
+  spotStrike,
+  type Ticket,
+} from "../ticket";
+import { askDealer, isSameTrade } from "../vault/dealer-client";
 import type { Offer, RequestData } from "../vault/model";
 import { prepareOpening, prepareQuote, openPosition } from "../vault/trades";
+import { client } from "../vault/wallet";
 import { AppHeader } from "./app-header";
 import { Dialogs } from "./dialogs";
 import { Prism } from "./glass";
@@ -20,12 +30,13 @@ import { Landing } from "./landing";
 import { Portfolio } from "./portfolio";
 import { Quotes } from "./quotes";
 import { summary, utc } from "./terms-view";
+import { useDealer } from "./use-dealer";
 import { useMarketData } from "./use-market-data";
 import { useNavigation } from "./use-navigation";
 import { useTask } from "./use-task";
 import { useVault } from "./use-vault";
 import { VaultView } from "./vault-view";
-import { Discover, Trade } from "./widgets";
+import { Discover, Trade, type Partner } from "./widgets";
 
 export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   const task = useTask();
@@ -35,10 +46,33 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   const vault = useVault(task, navigation);
   const { state, connect } = vault;
   const { data, time, fresh } = useMarketData();
-  const [ticket, setTicket] = useState(initialTicket);
+  const dealer = useDealer();
+  const [choice, setChoice] = useState<Partner>("dealer");
+  const [draft, setTicket] = useState(initialTicket);
+  const edited = useRef(false);
   const [invitation, setInvitation] = useState<RequestData>();
   const [offer, setOffer] = useState<Offer>();
   const [code, setCode] = useState("");
+
+  const partner = dealer && !invitation ? choice : "peer";
+  const points = data.series[tickers[draft.i]] ?? [];
+  const ticket: Ticket =
+    partner === "dealer"
+      ? { ...draft, premium: estimatePremium(draft, points, time) }
+      : draft;
+
+  // Start at the money once a live price arrives, unless the trader has
+  // already chosen a strike.
+  useEffect(() => {
+    const spot = data.series[tickers[0]]?.at(-1)?.[1];
+    if (!fresh || !spot || edited.current) return;
+    edited.current = true;
+    setTicket((previous) => ({ ...previous, strike: spotStrike(spot) }));
+  }, [data, fresh]);
+  function update(patch: Partial<Ticket>) {
+    edited.current = true;
+    setTicket((previous) => ({ ...previous, ...patch }));
+  }
 
   function newRequest() {
     setInvitation(undefined);
@@ -49,9 +83,10 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
     if (!mark) return;
     const defaults =
       examplePut === undefined
-        ? ticket
+        ? draft
         : { ...initialTicket(), put: examplePut };
-    setTicket({ ...defaults, i, strike: String(mark) });
+    edited.current = true;
+    setTicket({ ...defaults, i, strike: spotStrike(mark) });
     newRequest();
   }
   function goVault() {
@@ -71,11 +106,16 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
       setError("Price unavailable. Please retry after the next update.");
       return;
     }
+    if (partner === "dealer") {
+      void quoteFromDealer(draftTerms(ticket, spot, time, false));
+      return;
+    }
     void run(
       invitation ? "Proving collateral" : "Encrypting request",
       async () => {
         const terms = draftTerms(ticket, spot, time, !!invitation);
         const outgoing = await prepareQuote(
+          client,
           state,
           terms,
           invitation,
@@ -92,6 +132,26 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
       },
     );
   }
+  const quoteFromDealer = (terms: Terms) =>
+    run("Checking your balance", async () => {
+      if (!state) return;
+      await vault.choose(terms.t[4]);
+      const request = await prepareQuote(
+        client,
+        state,
+        terms,
+        undefined,
+        vault.choose,
+      );
+      const saved = await vault.save(request.state);
+      setBusy("The dealer is pricing and proving");
+      const reply = await askDealer(request.code);
+      const message = await unpack(saved.session.v, reply);
+      if (!("offer" in message) || !isSameTrade(terms, message.offer.terms))
+        throw Error("The dealer changed the trade. Nothing was sent.");
+      setOffer(message.offer);
+      setModal("Review offer");
+    });
   const load = () =>
     run("Decrypting", async () => {
       if (!state) return;
@@ -100,6 +160,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
         const { market } = parseTrade(message.req.terms);
         const spot = data.series[tickers[market]]?.at(-1)?.[1];
         if (!spot) throw Error("Market unavailable");
+        edited.current = true;
         setTicket(responseTicket(message.req.terms, spot, time));
         setInvitation(message.req);
         navigate("Trade");
@@ -113,14 +174,16 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
     run("Proving premium", async () => {
       if (!state) return;
       const { market, deadline } = parseTrade(reply.terms);
-      if (deadline <= now() || !fresh || !allowed(data, market, Date.now()))
-        throw Error("Expired quote or paused market");
-      const deal = await prepareOpening(state, reply, vault.choose);
+      if (deadline <= now())
+        throw Error("This offer has expired. Request a new one.");
+      if (!fresh || !allowed(data, market, Date.now()))
+        throw Error("This market has no recent price. Retry shortly.");
+      const deal = await prepareOpening(client, state, reply, vault.choose);
       const pending = { ...state, deals: [deal, ...state.deals] };
       await vault.save(pending);
       navigate("Portfolio");
       setBusy("Opening on Testnet");
-      const opened = await openPosition(pending, deal);
+      const opened = await openPosition(client, pending, deal);
       const saved = await vault.save(opened);
       setCode("");
       setOffer(undefined);
@@ -171,9 +234,10 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
             ticket={ticket}
             fresh={fresh}
             time={time}
-            update={(patch) =>
-              setTicket((previous) => ({ ...previous, ...patch }))
-            }
+            update={update}
+            dealer={dealer}
+            partner={partner}
+            setPartner={setChoice}
             pick={() => {
               setModal("Choose market");
             }}
@@ -234,6 +298,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
                 newRequest={newRequest}
                 retryOpen={vault.retryOpen}
                 finish={vault.finish}
+                openVault={() => navigate("Vault")}
               />
             ) : (
               <Quotes
@@ -266,6 +331,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
           setModal={setModal}
           busy={busy}
           data={data}
+          time={time}
           select={select}
           offer={offer}
           accept={accept}

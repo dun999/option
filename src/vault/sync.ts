@@ -11,11 +11,12 @@ import {
 } from "../protocol";
 import type { Deal, State } from "./model";
 
-const ledger = {
+export const ledger = {
   status: (id: string) => read(calls.status(id)),
   prices: (expiry: number) => read(calls.batch(expiry)),
   unspent: (id: string, nullifier: string) => read(calls.note(id, nullifier)),
 };
+export type Ledger = typeof ledger;
 
 export function reservedInputs(deals: Deal[]) {
   const timestamp = now();
@@ -28,7 +29,7 @@ export function reservedInputs(deals: Deal[]) {
 
 // Never publish half a sync. Build a new snapshot and commit it only after
 // every status, settlement price, and note read succeeded.
-export async function syncVault(state: State, source = ledger) {
+export async function syncVault(state: State, source: Ledger = ledger) {
   const deals: Deal[] = [];
   const notes = new Map(state.notes.map((note) => [commitment(note), note]));
   const batches = new Map<number, bigint[]>();

@@ -11,6 +11,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
+import { parseContractError } from "./contract-errors";
 import deployment from "./deployment.json";
 import {
   type Note,
@@ -137,14 +138,18 @@ export async function read(request: Query<unknown> | xdr.Operation) {
   return "decode" in request ? request.decode(value) : value;
 }
 
+export const recentNotes = async () => (await read(calls.recent())).map(String);
+
 export async function prepare(addr: string, operation: xdr.Operation) {
   const raw = tx(await server.getAccount(addr), operation);
   const simulation = await server.simulateTransaction(raw);
-  if (!rpc.Api.isSimulationSuccess(simulation))
-    throw Error(
-      "Simulation failed " +
-        ("error" in simulation ? simulation.error.slice(0, 400) : ""),
+  if (!rpc.Api.isSimulationSuccess(simulation)) {
+    const reason = "error" in simulation ? simulation.error : "";
+    throw (
+      parseContractError(reason) ??
+      Error("Simulation failed " + reason.slice(0, 400))
     );
+  }
   return rpc.assembleTransaction(raw, simulation).build();
 }
 

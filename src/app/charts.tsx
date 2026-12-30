@@ -249,6 +249,9 @@ export function Payoff({
     bottom = h - 31;
   const x = (p: number) => left + ((p - lo) / (hi - lo)) * (right - left);
   const y = (v: number) => top + ((cap - premium - v) / cap) * (bottom - top);
+  // A small premium puts the loss line almost on zero. Keep the labels apart.
+  const labelY = (v: number) =>
+    v < 0 ? Math.max(y(v) + 4, y(0) + 18) : y(v) + 4;
   const calc = (p: number) =>
     Math.max(0, Math.min(cap, (p - strike) * qty * sign)) - premium;
   const outline = (a: number, b: number, color: string) => {
@@ -285,10 +288,11 @@ export function Payoff({
           <g key={v}>
             <text
               x="1"
-              y={y(v) + 4}
+              y={labelY(v)}
               style={{ fill: v > 0 ? green : v < 0 ? red : "#999" }}
             >
-              {v > 0 ? "+" : v < 0 ? "−" : ""}${money(Math.abs(v), 0)}
+              {v > 0 ? "+" : v < 0 ? "−" : ""}$
+              {money(Math.abs(v), v % 1 && Math.abs(v) < 10 ? 2 : 0)}
             </text>
             <path
               d={"M" + left + " " + y(v) + "H" + right}

@@ -17,8 +17,16 @@ import {
 import { useState } from "react";
 import { Price, Payoff, money } from "./charts";
 import type { Data } from "../market-data";
+import type { DealerStatus } from "../vault/dealer-client";
 import { tickers, fmt } from "../protocol";
-import { allowed, DURATIONS, ticketValues, type Ticket } from "../ticket";
+import {
+  allowed,
+  DURATIONS,
+  durationLabel,
+  spotStrike,
+  ticketValues,
+  type Ticket,
+} from "../ticket";
 const names =
   "Bitcoin Ethereum Stellar Solana XRP_Ledger Cardano Avalanche Polkadot Chainlink Cosmos Uniswap Dai USD_Coin Tether Euro_Coin Polygon Euro British_Pound Swiss_Franc Canadian_Dollar Mexican_Peso Argentine_Peso Brazilian_Real Thai_Baht Gold".split(
     " ",
@@ -311,8 +319,12 @@ export function Discover({
     </div>
   );
 }
+export type Partner = "dealer" | "peer";
 export function Trade({
   data,
+  dealer,
+  partner,
+  setPartner,
   ticket,
   update,
   time,
@@ -323,6 +335,9 @@ export function Trade({
   fresh,
 }: {
   data: Data;
+  dealer: DealerStatus | undefined;
+  partner: Partner;
+  setPartner: (partner: Partner) => void;
   ticket: Ticket;
   update: (v: Partial<Ticket>) => void;
   time: number;
@@ -349,6 +364,9 @@ export function Trade({
     inc = 10 ** (Math.floor(Math.log10(spot)) - 2);
   const changeStrike = (n: number) =>
     update({ strike: String(+(+strike + inc * n).toFixed(6)) });
+  const withDealer = partner === "dealer" && !!dealer;
+  const tooLong = (hours: number) => withDealer && hours > dealer.maxDays * 24;
+  const overLimit = withDealer && (tooLong(term) || +cap > dealer.maxCap);
   const valid =
     [strike, exposure, premium, cap].every(
       (x) => Number(x) >= 0.000001 && Number(x) < 1e9,
@@ -356,7 +374,8 @@ export function Trade({
     +cap > +premium &&
     qty > 0 &&
     qty < 1e9 &&
-    (!put || +cap <= +strike * qty + 0.000001);
+    (!put || +cap <= +strike * qty + 0.000001) &&
+    !overLimit;
   const be = +strike + ((put ? -1 : 1) * +premium) / qty;
   function actionLabel() {
     if (busy) return busy;
@@ -364,7 +383,18 @@ export function Trade({
     if (!fresh) return "Live prices unavailable";
     if (!live) return "Market paused";
     if (!valid) return "Check trade terms";
-    return respond ? "Send private offer" : "Request private quote";
+    if (respond) return "Send private offer";
+    return withDealer ? "Get a firm quote" : "Request private quote";
+  }
+  function note() {
+    if (overLimit)
+      return `The dealer quotes up to $${dealer.maxCap} and ${dealer.maxDays} days.`;
+    if (!valid) return "Cap must exceed premium and fit the payoff range.";
+    if (respond)
+      return `Seller collateral · $${money(+cap)} · ${qty} ${tickers[i]}`;
+    return withDealer
+      ? "The dealer sees these terms. The public ledger does not."
+      : "Fully collateralized · No liquidations";
   }
   function field(k: "premium" | "cap" | "strike" | "exposure", label: string) {
     return (
@@ -373,7 +403,7 @@ export function Trade({
           {label}
           {k === "strike" && (
             <button
-              onClick={() => update({ strike: String(spot) })}
+              onClick={() => update({ strike: spotStrike(spot) })}
               className="textlink"
             >
               Set to spot
@@ -521,10 +551,11 @@ export function Trade({
             {DURATIONS.map((n) => (
               <button
                 key={n}
+                disabled={tooLong(n)}
                 onClick={() => update({ term: n, requestedExpiry: undefined })}
                 className={term === n ? "chosen" : ""}
               >
-                {n < 24 ? n + "H" : n / 24 + "D"}
+                {durationLabel(n)}
               </button>
             ))}
           </div>
@@ -532,9 +563,45 @@ export function Trade({
         {field("strike", "Strike price")}
         {field("exposure", "Exposure")}
         <div className="duo">
-          {field("premium", "Premium")}
+          {withDealer ? (
+            <div className="field">
+              <label htmlFor="premium">Est. premium</label>
+              <div className="inputBox estimate">
+                <span>$</span>
+                <output id="premium">{money(+premium)}</output>
+                <small>USD</small>
+              </div>
+            </div>
+          ) : (
+            field("premium", "Premium")
+          )}
           {field("cap", "Payout cap")}
         </div>
+        {!respond && (
+          <div className="field" role="group" aria-label="Trade with">
+            <label>
+              Trade with
+              {!dealer && <span>Dealer offline</span>}
+            </label>
+            <div className="terms">
+              <button
+                disabled={!dealer}
+                className={withDealer ? "chosen" : ""}
+                aria-pressed={withDealer}
+                onClick={() => setPartner("dealer")}
+              >
+                Option dealer
+              </button>
+              <button
+                className={withDealer ? "" : "chosen"}
+                aria-pressed={!withDealer}
+                onClick={() => setPartner("peer")}
+              >
+                Someone I know
+              </button>
+            </div>
+          </div>
+        )}
         <div className="details">
           <p>
             Break-even <strong>{valid ? "$" + money(be) : "—"}</strong>
@@ -567,18 +634,7 @@ export function Trade({
           <LockKeyhole size={17} />
           {actionLabel()}
         </button>
-        <div className="fine">
-          {valid
-            ? respond
-              ? "Seller collateral · $" +
-                money(+cap) +
-                " · " +
-                qty +
-                " " +
-                tickers[i]
-              : "Fully collateralized · No liquidations"
-            : "Cap must exceed premium and fit the payoff range."}
-        </div>
+        <div className="fine">{note()}</div>
       </section>
     </div>
   );

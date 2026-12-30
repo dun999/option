@@ -8,7 +8,7 @@ import {
   newWallets,
 } from "./demo-state";
 import { Keypair } from "@stellar/stellar-sdk";
-import { groth16 } from "snarkjs";
+import { prove as proveOffline } from "../src/server/prover";
 import {
   read as readOnce,
   type Query,
@@ -26,7 +26,6 @@ import {
   parseTrade,
   commitment,
   nf,
-  pack,
   exit,
   settle,
   tradeId,
@@ -51,18 +50,11 @@ process.loadEnvFile(".env.local");
 const [buyer, seller, sponsor] = ["BUYER", "SELLER", "SPONSOR"].map((x) =>
   Keypair.fromSecret(process.env[x + "_SECRET"]!),
 );
-const prove: Prove = async (name, w) => {
+const prove: Prove = async (name, witness) => {
   const start = Date.now();
-  const result = await groth16.fullProve(
-    w,
-    "public/zk/" + name + ".wasm",
-    "public/zk/" + name + ".zkey",
-    undefined,
-    undefined,
-    { singleThread: true },
-  );
+  const proof = await proveOffline(name, witness);
   console.log(name, Date.now() - start, "ms");
-  return pack(result);
+  return proof;
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // The SDK also reports a failed account lookup as "Account not found".

@@ -20,6 +20,7 @@ import {
   type Terms,
 } from "../src/protocol";
 import { request, offer, unpack, backup, restore } from "../src/privacy";
+import { fullProve } from "../src/server/prover";
 import { create } from "../src/vault/wallet";
 import { expiration, responseTicket, ticketValues } from "../src/ticket";
 async function test() {
@@ -28,14 +29,7 @@ async function test() {
   let elapsed = 0;
   const prove: Prove = async (name, w) => {
     const before = Date.now();
-    const { proof, publicSignals } = await groth16.fullProve(
-      w,
-      "public/zk/" + name + ".wasm",
-      "public/zk/" + name + ".zkey",
-      undefined,
-      undefined,
-      { singleThread: true },
-    );
+    const { proof, publicSignals } = await fullProve(name, w);
     elapsed += Date.now() - before;
     assert(await groth16.verify(vkey(name), publicSignals, proof));
     const altered = [...publicSignals];

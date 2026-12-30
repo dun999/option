@@ -1,6 +1,6 @@
 import { isRecord } from "../src/validation";
-import { randomUUID } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writePrivateJson } from "../src/server/private-file";
 import {
   isFundingProof,
   isNote,
@@ -109,13 +109,5 @@ export function loadDemo(path: string, kind: Product): Wallets | Trade {
 }
 
 export function saveDemo(path: string, state: Wallets | Trade) {
-  // Write beside the destination so an interrupted write leaves the previous
-  // checkpoint intact, even on the first run after a restart.
-  const temporary = path + "." + randomUUID() + ".tmp";
-  writeFileSync(temporary, JSON.stringify(state), {
-    flag: "wx",
-    mode: 0o600,
-    flush: true,
-  });
-  renameSync(temporary, path);
+  writePrivateJson(path, state);
 }
