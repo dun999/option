@@ -40,9 +40,22 @@ The contract recorded prices at three expiries: [06:45](https://stellar.expert/e
 
 No real dispute between the oracles happened during these runs. The Rust tests cover disputes, stale prices and refunds with mock oracles.
 
-## A browser trade with the dealer
+## Browser trades with the dealer
 
-@BROWSER@
+A script followed [the README's steps](README.md#make-a-trade) in headless Chromium on the live Testnet app. Each run started from a fresh clone with new accounts, `npm ci` and `npm run live`. The default ticket is a five-minute BTC call with a $100 cap.
+
+| Run | Strike | Size | Premium | Open | Settle | BTC at expiry | Buyer received |
+| --- | ---: | ---: | ---: | --- | --- | ---: | ---: |
+| 1 | $48,605.51 | 0.205738 | $17.94 | [6518005](https://stellar.expert/explorer/testnet/tx/3cb7d042aeec93f5a42ff7cbb5f775356f8e171f40a8220507bcea4fbde88058) | [6518081](https://stellar.expert/explorer/testnet/tx/a9c37f88e20bd5b0698ba70ec8195bcd425c159857993931329f22fd9bda25fe) | $48,627.131542 | $4.448372 |
+| 2 | $48,625.75 | 0.205652 | $18.01 | [6518064](https://stellar.expert/explorer/testnet/tx/182c728d7ee83474b890951542d870c488c883004be3422d54542fb6eb640877) | [6518140](https://stellar.expert/explorer/testnet/tx/14d7ee767394c8c551c2eb51f9624c9486f45e253a477fc05a1f49d09bd8a097) | $48,553.046260 | $0 |
+| 3 | $48,627.13 | 0.205647 | $19.40 | [6518099](https://stellar.expert/explorer/testnet/tx/9f67fb8a254f0dc9e5d17c2b2feed1e6f26c78ac24e89562513ed34845aa6789) | [6518200](https://stellar.expert/explorer/testnet/tx/b68449efc284eba7b1ab5e016f9777ecc925e4177082e3740cab0c3fb498c91e) | $48,564.812113 | $0 |
+
+Creating a wallet took 14 to 18 seconds, a firm quote 3 to 5, and opening the trade 5 to 8. The dealer settled about a minute after expiry each time, and the page updated without a reload. The browser reported no errors. In a separate run, a new wallet withdrew a $1,000 note to its public balance in five seconds.
+
+The first two runs found two problems. Run 3 used the fixed version:
+
+- A dealer's deposit failed when another note reached the vault between its simulation and execution ([transaction](https://stellar.expert/explorer/testnet/tx/82eef5b119d254260f404dbd69d51e3d1f80d4a409697c42ca8798d40d291131)). It had declared 828 bytes of writes and needed 864. The dealer recovered by itself. Transactions now leave room for a full list of recent notes.
+- In run 2, the ticket took half a minute to notice a dealer that was still starting. `npm run live` now prints its link only when the dealer is ready.
 
 ## Instructions used
 

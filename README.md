@@ -19,7 +19,7 @@ npm ci
 npm run live
 ```
 
-`npm run live` creates disposable Testnet accounts, builds the app and starts three processes: the website with its fee relay, the price keeper and the dealer. After about a minute it prints **Open http://127.0.0.1:3147/market#trade**. Press `Ctrl+C` to stop everything.
+`npm run live` creates disposable Testnet accounts, builds the app and starts three processes: the website with its fee relay, the price keeper and the dealer. Within about 30 seconds it prints **Open http://127.0.0.1:3147/market#trade**. Press `Ctrl+C` to stop everything.
 
 To look around without creating accounts, run `npm run preview` instead. The dealer then shows as offline.
 
@@ -28,8 +28,8 @@ To look around without creating accounts, run `npm run preview` instead. The dea
 One person can finish a whole trade in **6 to 11 minutes**. Most of that is waiting for a five-minute option to expire.
 
 1. Open [the ticket](http://127.0.0.1:3147/market#trade). It starts with a five-minute BTC call at the current price. Select **Get a firm quote**.
-2. Enter a passphrase of 10 or more characters and choose **Create local Testnet wallet**. The app gets test XLM, claims test USD and shields $1,000. This took 17 seconds in our run.
-3. Select **Get a firm quote** again. The dealer prices the trade and proves its collateral in about four seconds. Its price is firm for two minutes.
+2. Enter a passphrase of 10 or more characters and choose **Create local Testnet wallet**. The app gets test XLM, claims test USD and shields $1,000. This took 14 to 18 seconds in our runs.
+3. Select **Get a firm quote** again. The dealer prices the trade and proves its collateral in 3 to 5 seconds. Its price is firm for two minutes.
 4. Select **Accept and pay**. Your browser proves that you can pay the premium, and one transaction opens both sides.
 5. In **Portfolio**, select **What the chain sees**. The app fetches the transaction from Testnet and shows your terms beside the public record.
 6. Wait for expiry. The dealer settles about a minute later and the page updates by itself. You can also select **Settle privately** and do it yourself.
@@ -104,7 +104,7 @@ A wrong price is the main danger for an options venue, so [the oracle rules](con
 - A trade settles only at Reflector's price for the **exact** expiry. A neighbouring interval never counts.
 - For **BTC, ETH and XLM**, the RedStone price closest to expiry must agree within 5%. RedStone can block a price but never set one.
 - If the two disagree, the contract holds the price back. If they still disagree after two hours, **both sides get their money back**. The same happens when a price never arrives.
-- A recorded price is final. Anyone can trigger the recording, and calling early, late or twice cannot change the result.
+- A recorded price is final, and anyone can trigger the recording, so neither trader can block a price they dislike. If nobody records it before Reflector drops it from its history, both sides are refunded.
 - The contract publishes how many sources confirmed each price in a `price_recorded` event.
 
 RedStone updates about once an hour on Testnet. When it has no price within two hours of expiry, and for the other 22 markets, Reflector decides alone.
