@@ -42,13 +42,12 @@ function service(name: string, ...args: string[]) {
   });
 }
 
-async function ready() {
+async function until(ready: () => Promise<boolean>, name: string) {
   for (let attempt = 0; attempt < STARTUP_ATTEMPTS; attempt++) {
-    const response = await fetch(ORIGIN).catch(() => undefined);
-    if (response?.ok) return;
+    if (await ready().catch(() => false)) return;
     await wait(500);
   }
-  throw Error("The web app did not start.");
+  throw Error(`${name} did not start.`);
 }
 
 async function run() {
@@ -60,9 +59,13 @@ async function run() {
     complete(next, "build", "--webpack"),
   ]);
   service("Web app", next, "start", "-H", HOST, "-p", PORT);
-  await ready();
+  await until(async () => (await fetch(ORIGIN)).ok, "The web app");
   service("Keeper", "--import", "tsx", "scripts/keeper.ts");
   service("Dealer", "--import", "tsx", "scripts/dealer.ts");
+  await until(async () => {
+    const status = await (await fetch(ORIGIN + "/api/dealer")).json();
+    return "maxCap" in status;
+  }, "The dealer");
   console.log(`\nOpen ${ORIGIN}/market#trade to trade with the dealer.\n`);
 }
 

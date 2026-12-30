@@ -4,6 +4,7 @@ import {
   Contract,
   Keypair,
   Networks,
+  SorobanDataBuilder,
   TransactionBuilder,
   nativeToScVal,
   rpc,
@@ -140,6 +141,23 @@ export async function read(request: Query<unknown> | xdr.Operation) {
 
 export const recentNotes = async () => (await read(calls.recent())).map(String);
 
+// The contract's list of recent notes grows by 36 bytes a note until it holds
+// 32. Another trader's note can land after the simulation, so leave room for a
+// full list. Otherwise the transaction fails for writing more than it declared.
+const SPARE_WRITE_BYTES = 32 * 36;
+const SPARE_FEE = 5_000n;
+
+export function addSpareRoom(data: SorobanDataBuilder) {
+  const { resources, resourceFee } = data.build();
+  return data
+    .setResources(
+      resources.instructions,
+      resources.diskReadBytes,
+      resources.writeBytes + SPARE_WRITE_BYTES,
+    )
+    .setResourceFee(resourceFee + SPARE_FEE);
+}
+
 export async function prepare(addr: string, operation: xdr.Operation) {
   const raw = tx(await server.getAccount(addr), operation);
   const simulation = await server.simulateTransaction(raw);
@@ -150,6 +168,7 @@ export async function prepare(addr: string, operation: xdr.Operation) {
       Error("Simulation failed " + reason.slice(0, 400))
     );
   }
+  addSpareRoom(simulation.transactionData);
   return rpc.assembleTransaction(raw, simulation).build();
 }
 

@@ -3,8 +3,13 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { Account, Keypair, rpc } from "@stellar/stellar-sdk";
-import { calls, submit, tx } from "../src/chain";
+import {
+  Account,
+  Keypair,
+  rpc,
+  SorobanDataBuilder,
+} from "@stellar/stellar-sdk";
+import { addSpareRoom, calls, submit, tx } from "../src/chain";
 import { MARKET_COUNT, PRICE_LIMIT } from "../src/protocol";
 import { ContractError } from "../src/contract-errors";
 import { createRelay } from "../src/server/relay";
@@ -21,6 +26,18 @@ function envelope() {
 }
 const noWait = async () => {};
 const expiry = 1_800_000_000;
+
+test("a note that lands first cannot exhaust a transaction's writes", () => {
+  // Figures from a Testnet deposit that failed when it needed 864 bytes.
+  const simulated = new SorobanDataBuilder()
+    .setResources(3_836_096, 0, 828)
+    .setResourceFee(315_743);
+  const { resources, resourceFee } = addSpareRoom(simulated).build();
+  const fullListGrowth = 32 * 36;
+  assert(resources.writeBytes >= 828 + fullListGrowth);
+  assert.equal(resources.instructions, 3_836_096);
+  assert(resourceFee > 315_743n);
+});
 
 test("RPC decoders distinguish a missing result from a real zero or false", () => {
   assert.equal(calls.note("1", "2").decode(false), false);
