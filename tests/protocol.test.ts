@@ -11,6 +11,7 @@ import {
 } from "../scripts/demo-state";
 import {
   commitment,
+  fund,
   isTerms,
   key,
   newNote,
@@ -121,4 +122,38 @@ test("demo checkpoints preserve both notes and reject mismatched or truncated re
   assert.throws(() => loadDemo(path, "call"), /Cannot resume/);
   await writeFile(path, "{");
   assert.throws(() => loadDemo(path, "call"), /Cannot resume/);
+});
+
+test("a spend never points out which candidate is real", async () => {
+  const note = newNote(units(10));
+  const id = commitment(note);
+  async function candidates(recent: string[]) {
+    let ring: string[] = [];
+    const capture = fund(
+      async (_, witness) => {
+        ring = witness.ring as string[];
+        throw Error("captured");
+      },
+      terms,
+      0,
+      note,
+      recent,
+    );
+    await assert.rejects(capture, /captured/);
+    assert.equal(ring.length, 4);
+    assert(ring.includes(id));
+    return ring;
+  }
+
+  const many = ["1", "2", "3", "4", "5", id];
+  assert.equal(new Set(await candidates(many)).size, 4);
+
+  // With one other note, either one can be the repeated one. The chance of
+  // missing a case in 300 draws is below 1 in 10^30.
+  const copies = new Set<number>();
+  for (let i = 0; i < 300; i++) {
+    const ring = await candidates(["1", id]);
+    copies.add(ring.filter((candidate) => candidate === id).length);
+  }
+  assert.deepEqual([...copies].sort(), [1, 2, 3]);
 });

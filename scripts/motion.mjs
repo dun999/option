@@ -45,9 +45,10 @@ try {
   await compare(".stepsArt", false);
   await toggle("Launch app");
   await p.waitForSelector(".marketMast");
-  assert.ok(
-    await p.getByRole("button", { name: "Resume animations" }).isVisible(),
-  );
+  // The button restores its saved state just after the page appears.
+  await p
+    .getByRole("button", { name: "Resume animations" })
+    .waitFor({ timeout: 4000 });
   await p.reload();
   await p.waitForSelector(".marketMast");
   await compare(".prismArt canvas", false);
@@ -56,7 +57,7 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   await toggle("Option home");
   await p.emulateMedia({ reducedMotion: "reduce" });
-  assert.ok(await p.locator(".motionToggle").isHidden());
+  await p.locator(".motionToggle").waitFor({ state: "hidden", timeout: 4000 });
   await compare(".prismArt canvas", false);
   await compare(".stepsArt", false);
   await compare(".privacyArt", false);

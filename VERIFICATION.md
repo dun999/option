@@ -1,12 +1,77 @@
-# Option · Testnet verification
+# Testnet verification
 
-22–23 December 2026 · Stellar Testnet · protocol 30
+30 December 2026 · Stellar Testnet
 
-[Contract deployment](https://stellar.expert/explorer/testnet/tx/f19cc11be76f6b9f91f1e42af51f2b164a315eb88af94ddfd82b206016b61c17) · [Contract details](https://lab.stellar.org/r/testnet/contract/CAALPLRMJWGU6S6FJEHIVCXE67VD7RKMX6DNDNZCKYRMZZ33CX2W7UTM)
+| | |
+| --- | --- |
+| Contract | [`CAFYURSAWGORJF4EKVSTL7ZB3P7VK4JS7O5OQ7EWS7KZSUKFE7ZL4UKX`](https://lab.stellar.org/r/testnet/contract/CAFYURSAWGORJF4EKVSTL7ZB3P7VK4JS7O5OQ7EWS7KZSUKFE7ZL4UKX) |
+| Deployment | [Transaction](https://stellar.expert/explorer/testnet/tx/723a10f33fc415042b92f28c71a54a71378405d48dc15765e00e82f86cecd18e) |
+| Wasm SHA-256 | `2bd67ec7007910b02ac1ab9f96c630c1cf149a3f753ce2610d5a58e6bec37cf6` |
 
-Wasm SHA-256 is `4312a9fbb5e4e79bac94fef0d6e32c4a51c8c97d9bfb58c3c2582900344e06eb`. Use `sha256sum -c SHA256SUMS` to check the shipped build artifacts.
+We downloaded the deployed Wasm and its hash matched `contracts/option.wasm` and the build from source. `sha256sum -c SHA256SUMS` checks the shipped files. [Rebuild it yourself](docs/guide.md#reproduce-the-contract-build).
 
-## Fresh clone checks
+## Recorded trades
+
+`npm run demo` traded with separate buyer, seller and sponsor accounts. Each trade covers 0.025 BTC for a $100 premium and a $500 cap. The call was settled by the buyer and the put by the seller. We disclose the terms so that you can check them.
+
+| BTC | Strike | Price at expiry | Open | Prices | Settle | Buyer withdrew | Seller withdrew |
+| --- | ---: | ---: | --- | --- | --- | ---: | ---: |
+| Put | $52,000 | $48,625.748725 | [6517966](https://stellar.expert/explorer/testnet/tx/1312ca0ff94bf956f444014eef12bb87062f1c2db5e9ee5b2e11b68491281ec9) | [6518030](https://stellar.expert/explorer/testnet/tx/8c06d4a6fb132df628e3eee9cf2ddf9ea6bde81bfec2bc7e2460ae470be829ca) | [6518033](https://stellar.expert/explorer/testnet/tx/ecf468cbc0390cc738bc52e456fc3775df6f8de763512c264c74ad18c662ee73) | [84.356281](https://stellar.expert/explorer/testnet/tx/81470aff45a45689f44d6af7ea52a69eca107ab4c138524d7249f62109c84a25) | [515.643719](https://stellar.expert/explorer/testnet/tx/67a0aceb0cf43566f5da1ab5dc6c3d39725b97b578fe0a16eeca1df4fa89d77b) |
+| Call | $40,000 | $48,605.510964 | [6517924](https://stellar.expert/explorer/testnet/tx/6d9dc3a609ea719befbe8f1fb60fac613f9c7ea9388321c275813f6b805a1182) | [6517958](https://stellar.expert/explorer/testnet/tx/e382809a34bd4ee4b5ea97eafe6bcbe7e518b884c3921b3da1ea615828ffc3d8) | [6517961](https://stellar.expert/explorer/testnet/tx/64157c49c526bdf59c41f891512d0184210157a13fc3ab0f842a3a5e425faa9c) | [215.137774](https://stellar.expert/explorer/testnet/tx/4de204092abcd93069a241807bc124d6ab4040f28df992f3428d30a84c3e3e65) | [384.862226](https://stellar.expert/explorer/testnet/tx/829c7dc123eaac42b3ebe76dc6d0f1916c113b5e3e7a0709bf08aaa4482ab550) |
+
+The put pays `(52,000 − 48,625.748725) × 0.025`, rounded down to six decimals: **84.356281**. The seller receives the rest of the $600 that both sides locked. Links under **Open**, **Prices** and **Settle** show ledger numbers.
+
+Before and after each step, the demo simulated an attack and checked the contract's error code:
+
+| Attack | Contract error | Call | Put |
+| --- | --- | :---: | :---: |
+| Change a public value in a valid proof | `InvalidProof` | Refused | Refused |
+| Open the same trade twice | `TradeExists` | Refused | Refused |
+| Settle before expiry | `NotExpired` | Refused | Refused |
+| Settle twice | `TradeNotOpen` | Refused | Refused |
+| Send a withdrawal to the other trader | `WrongRecipient` | Refused twice | Refused twice |
+| Withdraw the same note twice | `NoteSpent` | Refused twice | Refused twice |
+
+These were simulations against the deployed contract, so they left no transactions.
+
+## Oracle check
+
+The contract recorded prices at three expiries: [06:45](https://stellar.expert/explorer/testnet/tx/5c1b026f6cb9d937301e73f19d4cce87fb9d0c69e64c0a7c50b327205fc402f6), [06:50](https://stellar.expert/explorer/testnet/tx/e382809a34bd4ee4b5ea97eafe6bcbe7e518b884c3921b3da1ea615828ffc3d8) and [06:55](https://stellar.expert/explorer/testnet/tx/8c06d4a6fb132df628e3eee9cf2ddf9ea6bde81bfec2bc7e2460ae470be829ca) UTC. Each transaction emitted 23 `price_recorded` events. BTC, ETH and XLM were confirmed by both Reflector and RedStone, and 20 markets by Reflector alone. Reflector had no price for DAI and MATIC, so both stayed pending.
+
+No real dispute between the oracles happened during these runs. The Rust tests cover disputes, stale prices and refunds with mock oracles.
+
+## A browser trade with the dealer
+
+@BROWSER@
+
+## Instructions used
+
+| Operation | CPU instructions |
+| --- | ---: |
+| Open, with two proofs | 85.0–85.3 million |
+| Record prices for 25 markets with both oracles | 22.5 million |
+| Settle | 77.6 million |
+| Withdraw | 39.5 million |
+
+These are the limits that simulation set for the transactions above. They include storage and contract logic.
+
+## Automated checks
+
+- **Contract:** 18 Rust tests with real proofs. We also broke the contract in 13 ways, such as skipping the nullifier check or the oracle comparison, and the tests caught each one.
+- **App:** unit tests, 16 real proofs that fail when a signal changes, and 500 payouts that add up exactly.
+- **Browser:** two wallets trade with each other and with the dealer against a simulated ledger. Both pages fit 17 widths from 320 to 1,600 pixels, with and without live prices.
+
+## Known gaps
+
+- **The first call reveals which notes paid for it.** The vault held only two notes, and the app then filled the candidate list by repeating the real one. We found this while reading the transaction back. The app now repeats candidates at random, and a test covers it. The put above had four different candidates per side.
+- Signing with Freighter and a real two-hour outage remain untested.
+- Nobody outside the project has reviewed the contract, the circuits or the key setup.
+
+## Earlier deployment
+
+These trades used [an earlier contract](https://lab.stellar.org/r/testnet/contract/CAALPLRMJWGU6S6FJEHIVCXE67VD7RKMX6DNDNZCKYRMZZ33CX2W7UTM) with the same circuits and keys, before the RedStone check, error codes and events. Its Wasm SHA-256 is `4312a9fbb5e4e79bac94fef0d6e32c4a51c8c97d9bfb58c3c2582900344e06eb`. Public RPC no longer serves some of these transactions, but the explorer links remain.
+
+### 23 December 2026
 
 The first run on 23 December 2026 used a fresh clone of [the original submission](https://github.com/dun999/option/commit/ac63118e71a69e132e4ce2ca6815a523dda44adb) from GitHub on Linux with Node 22.23.2 and npm 10.9.8. It used `npm ci`, fresh Friendbot accounts and the existing Testnet deployment. The two CLI trades used separate buyer and seller keys, a fee sponsor, 0.025 BTC, a 100 test USD premium and 500 test USD of collateral. The terms below are intentionally disclosed for these disposable trades.
 
@@ -23,35 +88,9 @@ The first run on 23 December 2026 used a fresh clone of [the original submission
 | Buyer withdrawal | [6402464](https://stellar.expert/explorer/testnet/tx/6863f30d508e40831748c9ebd5f60c97945a5ece3bb83cc42a02b66f58143e2e) | [6402536](https://stellar.expert/explorer/testnet/tx/4f6f3afcf9af1d0274f9337726189d9f76e09444c99ae96f3091d0151ef84403) |
 | Seller withdrawal | [6402465](https://stellar.expert/explorer/testnet/tx/44cf8b0c2b140c18136d98bc039a4bcecd156926ef3541c4609eef347243e92f) | [6402537](https://stellar.expert/explorer/testnet/tx/c69b60c00d6f1056260fb46b97c64d00d74058ae9fcd092b9da62276fd0382a3) |
 
-All ten transactions returned `SUCCESS` via Testnet RPC. Each transaction targeted the deployed contract. Each settlement commitment matched its opening and each expiry matched the sampled timestamp. Both distributions totaled 600 test USD. The negative checks used transaction simulations. The early-settlement simulation used a placeholder proof. The [contract](contracts/src/lib.rs) checks ledger time before verification.
+All ten transactions returned `SUCCESS` via Testnet RPC. Each transaction targeted the deployed contract. Each settlement commitment matched its opening and each expiry matched the sampled timestamp. Both distributions totaled 600 test USD. The negative checks used transaction simulations. The early-settlement simulation used a placeholder proof.
 
-### Repeat the public check
-
-After `npm ci`, run these read-only commands while the transactions are in RPC history. They need no wallet. Each checks the target contract and prints the ledger, method and argument sizes.
-
-```sh
-npm run inspect -- df75e40f7af7c48fcb83aec7a33b3e6bf547f15f6ca3212f2acebaac15994e7b 05eaa9c76ab6315b3759aa5531a7faeb9320ce1c74d03187cde3584b78a48c6d
-npm run inspect -- 79960e1cd78a063e44a300528fb03d7c80c076565849f713e336bb64c9aeb5d7 a282ab5fae53b24ffff9cf801c3e9d47e9b8ff8819c869d1959e93bd4c0ba73f
-```
-
-Expect two 256-byte proofs and two 10-scalar vectors at opening. Settlement takes one 256-byte proof and five scalars. If the RPC has aged out the record, use the hashes printed by a fresh [CLI demo](README.md#run-a-live-trade-in-the-terminal).
-
-### Second clean checkout
-
-A second clone used [the revised code](https://github.com/dun999/option/commit/3051425680f420eede291abc4d43a7c4062b3a2a) from GitHub with no local keys or dependencies. The quote regression test crosses a five-minute boundary while the spot price changes. An untouched seller reply now retains the exact quantity and timestamp.
-
-- `npm ci`, `npm test`, the TypeScript check and the Next.js production build passed. The install warns that `@stellar/freighter-api` is deprecated. The revised lockfile returned zero findings from `npm audit` on this run.
-- Chromium passed both routes at 17 widths. Two isolated local wallets claimed test USD, shielded funds, exported and restored encrypted backups, exchanged a request and offer, opened a position and synced. The browser test ends at opening. Three browser funding proofs took 613, 480 and 503 ms.
-- The [Rust build and Circom rebuild](docs/guide.md#reproduce-the-contract-build) matched the shipped Wasm files byte for byte. Both checkouts use the same contract and circuit sources.
-- Both `/` and `/market` returned HTTP 200. The market endpoint returned price history for 24 of 25 listed markets and an XLM/USDC comparison. MATIC had no history at the time of the check.
-
-### Interrupted transactions and retries
-
-A third live trade tested interruption after opening. The process stopped after the [call opened](https://stellar.expert/explorer/testnet/tx/ea868be5f5c4c2d2bd330fbfd711cd277f12b4e96236a6359a1bbb07362f2abe). Rerunning `npm run demo -- call` reused the original 14:35 UTC expiry, recorded the [oracle batch](https://stellar.expert/explorer/testnet/tx/d166a96b383a08d8f4d5d272c3959c838ac899d0199408dabe759e1281431af0) and [settled once](https://stellar.expert/explorer/testnet/tx/3ac55aa5eceff7b234d14e8836f7381ab8033902b5ecdcf7b063674f4774a1dd). After the [buyer withdrew 162.459504 test USD](https://stellar.expert/explorer/testnet/tx/0410f22016c8bb6dd4058046f94af6f47551d080cd6dabd0de20cb55ef6bd102), a temporary account lookup failure interrupted the seller check. The next run skipped the spent buyer note and [withdrew 437.540496 test USD for the seller](https://stellar.expert/explorer/testnet/tx/978b149a23611e0b51d8040ed82175ec032e6e4b012a2358d370337babd9c09f). Both credits add up to 600 test USD.
-
-A recheck of the completed put briefly failed on a Testnet RPC read. Rerunning the command recovered both payout amounts without sending another withdrawal. A follow-up test interrupted two consecutive read requests in the CLI. Both retries ran, the third read succeeded and the same put completed with 600 test USD accounted for. A second test interrupted the account lookup used in a simulation and a subsequent contract read. Both recovered without sending a transaction. The retry helper covers read-only calls and simulations. It never resubmits a signed transaction.
-
-## Earlier Testnet trades · 22 December 2026
+### 22 December 2026
 
 The following terms are disclosed for these disposable demos. Each position represented 0.025 BTC, with a 100 test USD premium and a 500 test USD cap. Independent buyer and seller accounts funded both trades. A separate sponsor submitted the two funding proofs atomically. The call was settled by the buyer and the put by the seller to demonstrate independent settlement. Direct submission reveals the fee payer's wallet. The browser uses the relay by default.
 
@@ -63,26 +102,3 @@ The following terms are disclosed for these disposable demos. Each position repr
 **Call** · [Open](https://stellar.expert/explorer/testnet/tx/8529f210fcc955442541d40899b79ad2c91bd7ff6fbee4f68247ed7f0962e46f) · [Oracle batch](https://stellar.expert/explorer/testnet/tx/bd1ae4e837c57c5f7f06094114cbcad6ba6d9552476d4b70b4366b62dc6f8ba6) · [Settle](https://stellar.expert/explorer/testnet/tx/8d1ffe7476510c1ac89e78b0ccb4f6b650dac8712a1b94209b0f34745c3fa9ab) · [Buyer withdrawal](https://stellar.expert/explorer/testnet/tx/b6e3c1169a1991632252e09b4db29e4b659fbfd05b8f8ea4524ee6e4a3354c78) · [Seller withdrawal](https://stellar.expert/explorer/testnet/tx/f83b78021d1d00d55c5d0fafbf90fbedef41a65a1f6722dd39810616b933c928)
 
 **Put** · [Open](https://stellar.expert/explorer/testnet/tx/cea43b72a5f03700c6cec3a6fb9409fed50705f8fae4aac459272bce5b74da00) · [Oracle batch](https://stellar.expert/explorer/testnet/tx/567178e2cc255ccc8c9149a9ae3d16c6971a520a8e59fb76ac61adfd1964ac62) · [Settle](https://stellar.expert/explorer/testnet/tx/a94c788cacd19ef677f1f00d2170fd6b0468a2f1369309c6e16fb5b4290f8d2f) · [Buyer withdrawal](https://stellar.expert/explorer/testnet/tx/1654c7c6c7566f8b90204398e7c40c6f80430b595c0dd58bc5dbdf25e989f84d) · [Seller withdrawal](https://stellar.expert/explorer/testnet/tx/82b33c873ee2fadea3a88e4df06d26ef82463774c79490ada1315aecfb7cb5d1)
-
-The demonstrations use accelerated, five-minute-aligned expiry boundaries. Normal browser quotes start at one hour. The original development deployment failed withdrawal because the wallet key offset in Stellar's address encoding was incorrect. All results above use the corrected instance. Assets on the earlier instance are valueless and were not migrated.
-
-## Checks performed
-
-- Both Testnet runs rejected altered funding inputs, a second opening, premature settlement, repeat settlement, redirection to the other wallet and withdrawal replay during simulation. Each successful withdrawal was confirmed by RPC.
-- Each public opening contained two 256-byte proofs and two vectors of ten field elements. Each settlement contained a single 256-byte proof and five field elements. Decoding all four envelopes confirmed the contract target and argument shapes. Funding roles, expiry, deadline, commitments, nullifiers and spend candidates are public. These checks do not establish unlinkability.
-- A [historical observation batch](https://stellar.expert/explorer/testnet/tx/c1821c8af7a79117cee4f7a65e841533239e1347cab172468ef0603ff7b0392f) older than two hours returned a valid BTC price and a zero marker for missing MATIC. Local proof tests verified the refund outputs for both option types. A two-hour outage was not induced on a live trade.
-- The circuit suite checked the requested numerical example, 500 randomized conservation cases, 15 valid proofs with modified-signal rejection, the unavailable-price sentinel, insufficient funds, FX weekend scheduling, message tampering and encrypted restore.
-- Two isolated Chromium sessions used disposable local wallets to claim credits, shield funds, export and restore encrypted backups, exchange a quote, open a position and confirm both portfolios. The extension-specific Freighter signing flow was not exercised. Desktop and mobile layouts were inspected.
-- Production Next.js build and npm audit passed. Testnet RPC data and explorer links can disappear after retention windows or network resets.
-
-## Measurements
-
-Browser funding proof generation took 584, 469 and 482 ms on this machine, including initial loading on the first run. The simulated transaction instruction budgets were approximately 85.0–85.2 million for atomic funding with two proofs, 77.6–77.7 million for settlement, and 39.5 million for a withdrawal. These figures include contract and storage work. They are neither a verifier-only benchmark nor a guarantee of future network capacity.
-
-## Remaining validation
-
-Exercise Freighter manually, test long-running keeper and storage restoration behavior across the maximum expiry, and assess leakage under realistic traffic. Independent reviews of the contracts, circuits, browser storage, oracle availability and setup process are needed before considering any production use. Do not fund this build with real assets.
-
-## Website redesign checks · 23 December 2026
-
-The Next.js production build generated both / and /market. The read-only Chromium test covered 17 viewport widths from 320 to 1600 pixels, the mobile menu and FAQ, the example payoff at both slider endpoints, market filters and sorting, direct market entry, asset selection, browser navigation and the connection dialog. The existing 15-proof test suite passed again. The redesign did not deploy a new contract or initiate new trades. The earlier trades document the pre-redesign deployment. The fresh clone checks above exercised the redesigned app.

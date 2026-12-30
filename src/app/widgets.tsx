@@ -319,6 +319,13 @@ export function Discover({
     </div>
   );
 }
+// Exposure per dollar of premium, without false precision for short trades.
+function multiple(exposure: number, premium: number) {
+  if (!(premium > 0)) return 0;
+  const ratio = exposure / premium;
+  return ratio < 100 ? +ratio.toFixed(2) : Math.round(ratio);
+}
+
 export type Partner = "dealer" | "peer";
 export function Trade({
   data,
@@ -444,7 +451,7 @@ export function Trade({
             </button>
           ) : k === "exposure" ? (
             <b title="Exposure divided by premium. Not a guaranteed return.">
-              {+premium > 0 ? +(+exposure / +premium).toFixed(2) : 0}×
+              {multiple(+exposure, +premium)}×
             </b>
           ) : (
             <small>USD</small>

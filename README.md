@@ -29,7 +29,7 @@ One person can finish a whole trade in **6 to 11 minutes**. Most of that is wait
 
 1. Open [the ticket](http://127.0.0.1:3147/market#trade). It starts with a five-minute BTC call at the current price. Select **Get a firm quote**.
 2. Enter a passphrase of 10 or more characters and choose **Create local Testnet wallet**. The app gets test XLM, claims test USD and shields $1,000. This took 17 seconds in our run.
-3. Return to **Trade** and select **Get a firm quote** again. The dealer prices the trade and proves its collateral in about four seconds. Its price is firm for two minutes.
+3. Select **Get a firm quote** again. The dealer prices the trade and proves its collateral in about four seconds. Its price is firm for two minutes.
 4. Select **Accept and pay**. Your browser proves that you can pay the premium, and one transaction opens both sides.
 5. In **Portfolio**, select **What the chain sees**. The app fetches the transaction from Testnet and shows your terms beside the public record.
 6. Wait for expiry. The dealer settles about a minute later and the page updates by itself. You can also select **Settle privately** and do it yourself.
@@ -39,16 +39,21 @@ To trade with a person instead, choose **Someone I know** and follow the [two-wa
 
 ## Verify it on Testnet
 
-**Contract** · [`@CONTRACT@`](https://lab.stellar.org/r/testnet/contract/@CONTRACT@) on Stellar Testnet ([deployment](https://stellar.expert/explorer/testnet/tx/723a10f33fc415042b92f28c71a54a71378405d48dc15765e00e82f86cecd18e))
+**Contract** · [`CAFYURSAWGORJF4EKVSTL7ZB3P7VK4JS7O5OQ7EWS7KZSUKFE7ZL4UKX`](https://lab.stellar.org/r/testnet/contract/CAFYURSAWGORJF4EKVSTL7ZB3P7VK4JS7O5OQ7EWS7KZSUKFE7ZL4UKX) on Stellar Testnet ([deployment](https://stellar.expert/explorer/testnet/tx/723a10f33fc415042b92f28c71a54a71378405d48dc15765e00e82f86cecd18e))
 
 We disclosed the terms of these throwaway trades from 30 December 2026 so that you can check the results by hand. Each covers 0.025 BTC for a $100 premium and a $500 payout cap.
 
-@TABLE@
+| BTC | Strike | Price at expiry | Open | Prices | Settle | Buyer withdrew | Seller withdrew |
+| --- | ---: | ---: | --- | --- | --- | ---: | ---: |
+| Put | $52,000 | $48,625.748725 | [6517966](https://stellar.expert/explorer/testnet/tx/1312ca0ff94bf956f444014eef12bb87062f1c2db5e9ee5b2e11b68491281ec9) | [6518030](https://stellar.expert/explorer/testnet/tx/8c06d4a6fb132df628e3eee9cf2ddf9ea6bde81bfec2bc7e2460ae470be829ca) | [6518033](https://stellar.expert/explorer/testnet/tx/ecf468cbc0390cc738bc52e456fc3775df6f8de763512c264c74ad18c662ee73) | [84.356281](https://stellar.expert/explorer/testnet/tx/81470aff45a45689f44d6af7ea52a69eca107ab4c138524d7249f62109c84a25) | [515.643719](https://stellar.expert/explorer/testnet/tx/67a0aceb0cf43566f5da1ab5dc6c3d39725b97b578fe0a16eeca1df4fa89d77b) |
+| Call | $40,000 | $48,605.510964 | [6517924](https://stellar.expert/explorer/testnet/tx/6d9dc3a609ea719befbe8f1fb60fac613f9c7ea9388321c275813f6b805a1182) | [6517958](https://stellar.expert/explorer/testnet/tx/e382809a34bd4ee4b5ea97eafe6bcbe7e518b884c3921b3da1ea615828ffc3d8) | [6517961](https://stellar.expert/explorer/testnet/tx/64157c49c526bdf59c41f891512d0184210157a13fc3ab0f842a3a5e425faa9c) | [215.137774](https://stellar.expert/explorer/testnet/tx/4de204092abcd93069a241807bc124d6ab4040f28df992f3428d30a84c3e3e65) | [384.862226](https://stellar.expert/explorer/testnet/tx/829c7dc123eaac42b3ebe76dc6d0f1916c113b5e3e7a0709bf08aaa4482ab550) |
+
+The put pays `(52,000 − 48,625.748725) × 0.025`, rounded down to six decimals: **84.356281**. The seller receives the rest of the $600 that both sides locked. Links under **Open**, **Prices** and **Settle** show ledger numbers.
 
 Read any opening or settlement from your terminal, without a wallet:
 
 ```sh
-npm run inspect -- @HASHES@
+npm run inspect -- 1312ca0ff94bf956f444014eef12bb87062f1c2db5e9ee5b2e11b68491281ec9 ecf468cbc0390cc738bc52e456fc3775df6f8de763512c264c74ad18c662ee73
 ```
 
 Testnet's public RPC keeps about a week of history. To record a fresh trade with your own transactions, run `npm run accounts` and `npm run demo -- put`. It opens, settles and withdraws in 3 to 9 minutes. On the way it tries a forged proof, a replay, an early settlement, a second settlement, a redirected withdrawal and a second withdrawal, and checks that the contract refuses each one for the right reason.
@@ -86,7 +91,7 @@ sequenceDiagram
     Note over C: Issues two private payout notes
 ```
 
-- **Private balances.** [The vault](contracts/src/vault.rs) stores commitments called notes. A proof shows that you own one of four candidate notes without saying which.
+- **Private balances.** [The vault](contracts/src/vault.rs) stores commitments called notes. A proof shows that you own one of up to four candidate notes without saying which.
 - **Full collateral.** The buyer locks the premium and the seller locks the largest possible payout in the same transaction. Nobody can be liquidated or fail to pay.
 - **Proofs verified on Stellar.** [The contract](contracts/src/verifier.rs) checks Groth16 proofs with Soroban's BN254 host functions. Opening a trade verifies two and uses about 85 million instructions.
 - **A dealer that runs the same code as you.** [The dealer](src/dealer) prices with Black–Scholes on recent volatility, adds a margin, and refuses trades outside its limits. It holds no special rights in the contract, and anyone can run one.

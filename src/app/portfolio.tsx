@@ -68,66 +68,70 @@ function Position({
   const seconds = time / 1000;
   const expired = status === 1 && terms.expiry <= seconds;
   return (
-    <section className="box">
-      <div className="title">
-        <span>{side ? "Seller" : "Buyer"}</span>
-        <b className="green">{statusLabel(deal, seconds)}</b>
-      </div>
-      <TermsView terms={terms} />
-      {deal.price && <p>{result(deal)}</p>}
-      {expired && (
-        <p>
-          Either trader can settle once the oracle publishes. This page updates
-          when that happens.
-        </p>
-      )}
-      <div className="flex gap-3 flex-wrap">
-        {status === 0 && retry && terms.deadline > seconds && (
-          <button
-            className="secondary"
-            disabled={!!busy}
-            onClick={() => retryOpen(deal)}
-          >
-            Retry opening
-          </button>
-        )}
+    <section
+      className={inspecting ? "box position inspecting" : "box position"}
+    >
+      <div>
+        <div className="title">
+          <span>{side ? "Seller" : "Buyer"}</span>
+          <b className="green">{statusLabel(deal, seconds)}</b>
+        </div>
+        <TermsView terms={terms} />
+        {deal.price && <p>{result(deal)}</p>}
         {expired && (
-          <button
-            className="secondary"
-            disabled={!!busy}
-            onClick={() => finish(deal)}
-          >
-            Settle privately
+          <p>
+            Either trader can settle once the oracle publishes. This page
+            updates when that happens.
+          </p>
+        )}
+        <div className="flex gap-3 flex-wrap">
+          {status === 0 && retry && terms.deadline > seconds && (
+            <button
+              className="secondary"
+              disabled={!!busy}
+              onClick={() => retryOpen(deal)}
+            >
+              Retry opening
+            </button>
+          )}
+          {expired && (
+            <button
+              className="secondary"
+              disabled={!!busy}
+              onClick={() => finish(deal)}
+            >
+              Settle privately
+            </button>
+          )}
+          {status === 2 && (
+            <button className="secondary" onClick={openVault}>
+              Withdraw from vault
+            </button>
+          )}
+          {hash && (
+            <button
+              className="secondary"
+              aria-expanded={inspecting}
+              onClick={() => setInspecting(!inspecting)}
+            >
+              <Eye />
+              {inspecting ? "Hide the ledger view" : "What the chain sees"}
+            </button>
+          )}
+          {hash && (
+            <a
+              className="secondary"
+              target="_blank"
+              rel="noreferrer"
+              href={"https://stellar.expert/explorer/testnet/tx/" + hash}
+            >
+              Opening transaction <ExternalLink />
+            </a>
+          )}
+          <button className="secondary" onClick={() => exportReceipt(deal)}>
+            Disclosure receipt
           </button>
-        )}
-        {status === 2 && (
-          <button className="secondary" onClick={openVault}>
-            Withdraw from vault
-          </button>
-        )}
-        {hash && (
-          <button
-            className="secondary"
-            aria-expanded={inspecting}
-            onClick={() => setInspecting(!inspecting)}
-          >
-            <Eye />
-            {inspecting ? "Hide the ledger view" : "What the chain sees"}
-          </button>
-        )}
-        {hash && (
-          <a
-            className="secondary"
-            target="_blank"
-            rel="noreferrer"
-            href={"https://stellar.expert/explorer/testnet/tx/" + hash}
-          >
-            Opening transaction <ExternalLink />
-          </a>
-        )}
-        <button className="secondary" onClick={() => exportReceipt(deal)}>
-          Disclosure receipt
-        </button>
+        </div>
       </div>
       {inspecting && hash && <LiveChainView terms={terms} hash={hash} />}
     </section>

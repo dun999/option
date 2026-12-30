@@ -102,7 +102,7 @@ Set `HOST=0.0.0.0` only if the proxy runs on another machine. The dealer listens
 | The contract | [Interface](../contracts/src/lib.rs), [oracle](../contracts/src/oracle.rs), [errors](../contracts/src/error.rs), [tests](../contracts/src/test.rs) | Terms never reach storage or events. Append error codes and [explain them](../src/contract-errors.ts). |
 | Terminal demo | [Trade stages](../scripts/demo.ts), [checkpoints](../scripts/demo-state.ts) | Rerunning the same product resumes its saved state. Keep the recovery file until all payouts are withdrawn. |
 
-Run `npm run test:unit` for the [offline regression tests](../tests), `npm run test:proofs` for the [proof and quote suite](../scripts/test.ts), or `npm run check` for both plus formatting, type checking and the production build. The [browser checks](../README.md#browser-checks) use a running server.
+Run `npm run test:unit` for the [offline regression tests](../tests), `npm run test:proofs` for the [proof and quote suite](../scripts/test.ts), or `npm run check` for both plus formatting, type checking and the production build. The [browser checks](../README.md#tests) use a running server.
 
 ## Reproduce the contract build
 

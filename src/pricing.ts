@@ -4,7 +4,7 @@ import { FIAT_MARKET_START, fmt, tickers, units } from "./protocol";
 const SECONDS_PER_YEAR = 365 * 86_400;
 const MAX_VOLATILITY = 3;
 // The dealer earns the gap between realized volatility and the volatility it
-// charges, plus a small fee on the exposure. Neither applies to intrinsic value.
+// charges, plus a small fee on the exposure.
 const VOLATILITY_MARKUP = 1.25;
 const EXPOSURE_FEE = 0.001;
 

@@ -1,11 +1,20 @@
 import { useEffect, useState } from "react";
 import { Check, ExternalLink, EyeOff, TriangleAlert } from "lucide-react";
-import { compareWithTerms, readOpening, type PublicOpening } from "../evidence";
+import {
+  compareWithTerms,
+  readOpening,
+  type PublicLeg,
+  type PublicOpening,
+} from "../evidence";
 import { fmt, parseTrade, tickers, type Terms } from "../protocol";
 import { money } from "./charts";
 import { utc } from "./terms-view";
 
 const abbreviate = (value: string) => value.slice(0, 6) + "…" + value.slice(-6);
+
+// A young vault repeats candidates, so count the distinct ones.
+const candidates = (leg: PublicLeg) =>
+  `1 of ${new Set(leg.candidates).size} possible notes`;
 
 // One trade from two sides: what its traders agreed, and what the submitted
 // transaction reveals to everyone else.
@@ -32,7 +41,8 @@ export function ChainView({
     ["Opened", utc(opening.closedAt)],
     ["Trade ID", abbreviate(opening.trade)],
     ["Sent by", abbreviate(opening.submitter)],
-    ["Funded from", `1 of ${opening.buyer.candidates.length} notes per side`],
+    ["Buyer paid from", candidates(opening.buyer)],
+    ["Seller paid from", candidates(opening.seller)],
     ["Proofs", `2 × ${opening.buyer.proofBytes} bytes`],
   ];
   const verified = committed && !exposed.length;

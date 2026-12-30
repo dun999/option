@@ -52,10 +52,13 @@ async function ready() {
 }
 
 async function run() {
+  console.log("Funding test accounts and building the app.\n");
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.once(signal, () => stop(0));
-  await complete("scripts/accounts.mjs");
-  await complete(next, "build", "--webpack");
+  await Promise.all([
+    complete("scripts/accounts.mjs"),
+    complete(next, "build", "--webpack"),
+  ]);
   service("Web app", next, "start", "-H", HOST, "-p", PORT);
   await ready();
   service("Keeper", "--import", "tsx", "scripts/keeper.ts");

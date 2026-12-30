@@ -181,15 +181,22 @@ export function pack({
   };
 }
 
+const randomIndex = (length: number) =>
+  crypto.getRandomValues(new Uint32Array(1))[0] % length;
+
 function spend(note: Note, recent: string[]) {
   const id = commitment(note);
   const others = Array.from(new Set(recent.filter((n) => n !== id)));
-  const pick = () => crypto.getRandomValues(new Uint32Array(1))[0];
-  const ring = [id];
+  const candidates = [id];
+  while (candidates.length < RING_SIZE && others.length)
+    candidates.push(...others.splice(randomIndex(others.length), 1));
+  // A young vault can have too few notes. Repeat any candidate at random,
+  // because always repeating the real one would point it out.
+  const ring = [...candidates];
   while (ring.length < RING_SIZE)
-    ring.push(others.length ? others.splice(pick() % others.length, 1)[0] : id);
+    ring.push(candidates[randomIndex(candidates.length)]);
   for (let i = ring.length - 1; i > 0; i--) {
-    const j = pick() % (i + 1);
+    const j = randomIndex(i + 1);
     [ring[i], ring[j]] = [ring[j], ring[i]];
   }
   return { ...note, ring };

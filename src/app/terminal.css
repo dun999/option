@@ -1461,6 +1461,23 @@ textarea {
   }
 }
 /* Public record beside private terms */
+.position > div:first-child {
+  display: grid;
+  align-content: start;
+  gap: 19px;
+}
+@media (min-width: 941px) {
+  .position.inspecting {
+    display: grid;
+    grid-column: 1/-1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 6%;
+  }
+  .position .ledger {
+    border-top: 0;
+    padding-top: 2px;
+  }
+}
 .estimate output {
   flex: 1;
   color: var(--ink);

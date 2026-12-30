@@ -25,29 +25,31 @@ async function request(service, url) {
   }
 }
 
-for (const role of roles) {
-  try {
-    const addr = Keypair.fromSecret(process.env[role + "_SECRET"]).publicKey();
-    console.log(role, addr);
-    let service = "Stellar Testnet Horizon";
-    let result = await request(
-      service,
-      "https://horizon-testnet.stellar.org/accounts/" + addr,
+async function fund(role) {
+  const address = Keypair.fromSecret(process.env[role + "_SECRET"]).publicKey();
+  const account = await request(
+    "Stellar Testnet Horizon",
+    "https://horizon-testnet.stellar.org/accounts/" + address,
+  );
+  if (account.status === 404) {
+    const funding = await request(
+      "Friendbot",
+      "https://friendbot.stellar.org/?addr=" + address,
     );
-    if (result.status === 404) {
-      service = "Friendbot";
-      result = await request(
-        service,
-        "https://friendbot.stellar.org/?addr=" + addr,
-      );
-    }
-    if (!result.ok) throw Error(`${service} returned HTTP ${result.status}.`);
-  } catch (error) {
-    console.error(`${role} setup failed. ${error.message}`);
-    console.error(
-      "Keep .env.local private. Retry with npm run accounts. To explore without funding, run npm run preview.",
-    );
-    process.exitCode = 1;
-    break;
-  }
+    if (!funding.ok) throw Error(`Friendbot returned HTTP ${funding.status}.`);
+  } else if (!account.ok)
+    throw Error(`Stellar Testnet Horizon returned HTTP ${account.status}.`);
+  console.log(role, address);
+}
+
+const results = await Promise.allSettled(roles.map(fund));
+const failures = results.flatMap(({ reason }, index) =>
+  reason ? [`${roles[index]} setup failed. ${reason.message}`] : [],
+);
+if (failures.length) {
+  console.error(failures.join("\n"));
+  console.error(
+    "Keep .env.local private. Retry with npm run accounts. To explore without funding, run npm run preview.",
+  );
+  process.exitCode = 1;
 }

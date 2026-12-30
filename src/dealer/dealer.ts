@@ -78,8 +78,11 @@ export function createDealer(dependencies: Dependencies) {
     state = next;
   }
   async function refresh() {
+    // Judge age by the time before the reads. A slow sync must not drop an
+    // offer that was accepted while it ran.
+    const time = now();
     const synced = await sync(state);
-    save(compact(synced.state, now()));
+    save(compact(synced.state, time));
     available = synced.available;
   }
   const covering = () =>
