@@ -1,5 +1,6 @@
 import { isRecord } from "../src/validation";
 import { readFileSync } from "node:fs";
+import deployment from "../src/deployment.json";
 import { writePrivateJson } from "../src/server/private-file";
 import {
   isFundingProof,
@@ -33,6 +34,10 @@ export type Trade = Wallets & {
   settled?: string;
   outputs?: Pair<Note>;
 };
+
+// A saved demo belongs to one deployment and cannot resume on another.
+export const demoPath = (kind: Product) =>
+  `build/demo-${kind}-${deployment.id}.json`;
 
 export function newWallets(): Wallets {
   return {

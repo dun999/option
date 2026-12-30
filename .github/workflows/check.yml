@@ -1,0 +1,51 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App, proofs and browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: sha256sum -c SHA256SUMS
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium
+      # Everything below runs without Testnet, so an outage cannot fail it.
+      - name: Trade and layout checks in a real browser
+        run: |
+          npm start -- -H 127.0.0.1 -p 3147 &
+          curl --retry 30 --retry-delay 1 --retry-connrefused -fsS -o /dev/null http://127.0.0.1:3147
+          npm run browser:offline
+          node scripts/layout.mjs --offline
+          node scripts/motion.mjs
+
+  contract:
+    name: Contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      # rustup reads the pinned version from contracts/rust-toolchain.toml.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked

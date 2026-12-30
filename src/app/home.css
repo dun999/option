@@ -23,8 +23,7 @@
   text-wrap: balance;
 }
 .intro p,
-.split p,
-.disclosures dd {
+.split p {
   color: var(--muted);
   font-size: 16px;
   line-height: 1.6;
@@ -103,20 +102,24 @@
 .exampleTerms dd {
   font: 13px var(--mono);
 }
-.disclosures dl > div {
-  padding: 22px 0;
-  border-bottom: 1px solid var(--rule);
+.disclosures {
+  min-width: 0;
 }
-.disclosures dl > div:first-child {
-  padding-top: 0;
-}
-.disclosures dt {
+.disclosures h3 {
   font: 500 20px var(--display);
   letter-spacing: -0.02em;
-  margin-bottom: 6px;
 }
 .disclosures p {
   font-size: 14px;
+}
+.disclosures > p:first-of-type {
+  margin-top: 6px;
+}
+.disclosures .ledger {
+  margin-top: 20px;
+}
+.disclosures .verdict {
+  margin-top: 0;
 }
 .experiment {
   min-width: 0;
@@ -343,8 +346,7 @@
   .split h2 {
     font-size: 40px;
   }
-  .split p,
-  .disclosures dd {
+  .split p {
     font-size: 15px;
   }
   .axisLabel,

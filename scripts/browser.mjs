@@ -39,11 +39,6 @@ async function login() {
   } else {
     await p.locator("input[type=password]").fill(pass);
     await click(p, "Create local Testnet wallet");
-    await wait(p);
-    console.log("Created wallet");
-    await click(p, "Claim 10,000 test USD");
-    await wait(p);
-    await click(p, "Shield funds");
   }
   await wait(p);
   assert(await p.getByText("Withdraw", { exact: true }).isVisible());
@@ -81,6 +76,7 @@ try {
   const b = seller.page;
   await a.bringToFront();
   await click(a, "Trade");
+  await click(a, "Someone I know");
   await click(a, "Request private quote");
   await wait(a);
   await relay(a, b);
@@ -99,6 +95,24 @@ try {
   assert(await b.getByText(/remaining/).isVisible());
   assert(await a.getByText(/remaining/).isVisible());
   if (offline) {
+    // The real dealer prices and proves the other side of a second trade.
+    await a.bringToFront();
+    await click(a, "Trade");
+    await click(a, "Option dealer");
+    const quoted = Date.now();
+    await click(a, "Get a firm quote");
+    await a.getByText(/This price is firm for/).waitFor({ timeout: 30000 });
+    console.log("Dealer quoted in", Date.now() - quoted);
+    await a.getByText(/Accept and pay/).click();
+    await wait(a);
+    assert.equal(await a.getByText(/remaining/).count(), 2);
+    await a
+      .getByRole("button", { name: "What the chain sees" })
+      .first()
+      .click();
+    await a.getByText(/commits to exactly these terms/).waitFor();
+    assert.equal(await a.getByText("Not published").count(), 6);
+    console.log("Compared the terms with the public transaction");
     // Force a fresh in-memory session. Both saved deals must survive a restart.
     for (const { page, pass } of [buyer, seller]) {
       await page.bringToFront();
@@ -110,12 +124,20 @@ try {
       await page.locator("input[type=password]").fill(pass);
       await click(page, "Unlock");
       await wait(page);
-      await page.getByText(/remaining/).waitFor();
+      await page
+        .getByText(/remaining/)
+        .first()
+        .waitFor();
     }
   }
   console.log(
     offline ? "PASS · offline browser trade with simulated ledger" : "PASS",
   );
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
 } finally {
   await browser.close();
+  // The dealer's proof workers would keep the process alive.
+  process.exit();
 }

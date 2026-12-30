@@ -3,6 +3,7 @@ import {
   type Product,
   type Pair,
   type Wallets,
+  demoPath,
   loadDemo,
   saveDemo,
   newWallets,
@@ -38,6 +39,7 @@ import {
   fmt,
   type Prove,
 } from "../src/protocol";
+import { ContractError } from "../src/contract-errors";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 if (!fs.existsSync(".env.local")) {
@@ -84,6 +86,13 @@ async function retryRead<T>(rpc: () => Promise<T>) {
 const read = <T>(op: Query<T>) => retryRead(() => readOnce(op));
 const simulate = (op: Parameters<typeof prepare>[1]) =>
   retryRead(() => prepare(sponsor.publicKey(), op));
+// Each attack must fail for its own reason, not because of a malformed call.
+async function refused(op: Parameters<typeof prepare>[1], code: number) {
+  await assert.rejects(
+    simulate(op),
+    (error) => error instanceof ContractError && error.code === code,
+  );
+}
 const exec = async (
   label: string,
   k: Keypair,
@@ -94,6 +103,13 @@ const exec = async (
   return hash;
 };
 const accounts = [buyer, seller];
+// From contracts/src/error.rs.
+const INVALID_PROOF = 2;
+const TRADE_EXISTS = 4;
+const TRADE_NOT_OPEN = 5;
+const NOT_EXPIRED = 8;
+const NOTE_SPENT = 10;
+const WRONG_RECIPIENT = 15;
 async function run() {
   const kind = process.argv[2] || "call";
   assert(
@@ -101,7 +117,7 @@ async function run() {
     "Run npm run demo -- call or npm run demo -- put",
   );
   fs.mkdirSync("build", { recursive: true });
-  const path = "build/demo-" + kind + ".json";
+  const path = demoPath(kind);
   console.log(
     "Stellar Testnet · BTC",
     kind,
@@ -174,7 +190,8 @@ async function openTrade(
   saveDemo(path, trade);
   const bad = structuredClone(b.proof);
   bad.s[2] = "10";
-  await assert.rejects(simulate(c.open(bad, s.proof)), /Simulation failed/);
+  await refused(c.open(bad, s.proof), INVALID_PROOF);
+  console.log("Altered proof rejected");
   trade.open = await exec("Open", sponsor, c.open(b.proof, s.proof));
   saveDemo(path, trade);
   return trade;
@@ -183,18 +200,15 @@ async function openTrade(
 async function verifyOpening(kind: Product, trade: Trade) {
   const { terms } = trade,
     id = tradeId(terms);
-  await assert.rejects(
-    simulate(c.open(trade.openArgs[0], trade.openArgs[1])),
-    /Simulation failed/,
-  );
+  await refused(c.open(...trade.openArgs), TRADE_EXISTS);
   console.log("Replay rejected");
   if (now() < terms.expiry) {
     const bad = {
       p: "0".repeat(512),
       s: [id, "1", "2", String(terms.expiry), String(terms.deadline)],
     };
-    await assert.rejects(simulate(c.settle(bad)), /Simulation failed/);
-    console.log("Early settlement rejected.");
+    await refused(c.settle(bad), NOT_EXPIRED);
+    console.log("Early settlement rejected");
     const checkAt = terms.expiry + (kind === "put" ? 105 : 45);
     console.log(
       "Waiting for Reflector. First check at",
@@ -244,7 +258,8 @@ async function settleTrade(
           c.settle(proof),
         );
         saveDemo(path, trade);
-        await assert.rejects(simulate(c.settle(proof)), /Simulation failed/);
+        await refused(c.settle(proof), TRADE_NOT_OPEN);
+        console.log("Second settlement rejected");
         break;
       }
       if (attempt % 6 === 0)
@@ -284,16 +299,13 @@ async function withdrawPayouts(
     );
     if (n.value !== "0" && (await read(c.note(commitment(n), nf(n))))) {
       const proof = await exit(prove, n, recent, k.rawPublicKey());
-      await assert.rejects(
-        simulate(c.withdraw(accounts[1 - i].publicKey(), proof)),
-        /Simulation failed/,
-      );
+      const other = accounts[1 - i].publicKey();
+      await refused(c.withdraw(other, proof), WRONG_RECIPIENT);
+      console.log("Redirected withdrawal rejected");
       await exec("Withdraw", sponsor, c.withdraw(k.publicKey(), proof));
       assert.equal(await read(c.note(commitment(n), nf(n))), false);
-      await assert.rejects(
-        simulate(c.withdraw(k.publicKey(), proof)),
-        /Simulation failed/,
-      );
+      await refused(c.withdraw(k.publicKey(), proof), NOTE_SPENT);
+      console.log("Second withdrawal rejected");
     }
   }
   console.log("PASS ·", kind, "settled ·", fmt(total), "test USD distributed");

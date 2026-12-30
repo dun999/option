@@ -20,6 +20,7 @@
     "keeper": "tsx scripts/keeper.ts",
     "dealer": "tsx scripts/dealer.ts",
     "fixture": "tsx scripts/fixture.ts",
+    "record": "tsx scripts/record.ts",
     "accounts": "node scripts/accounts.mjs",
     "bench": "tsx scripts/bench.ts",
     "browser:offline": "tsx scripts/browser.mjs --offline",

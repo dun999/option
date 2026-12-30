@@ -19,6 +19,8 @@ import { Discover } from "./widgets";
 import { tickers } from "../protocol";
 import type { Data } from "../market-data";
 import deployment from "../deployment.json";
+import recordedTrade from "../recorded-trade.json";
+import { ChainView } from "./chain-view";
 
 export const contractLink =
   "https://lab.stellar.org/r/testnet/contract/" + deployment.id;
@@ -106,12 +108,16 @@ const questions = [
     "There are no margin calls or liquidations. The buyer pays the premium and the seller locks the maximum payout when the trade opens. The buyer can still lose the entire premium. Positions cannot be closed early.",
   ],
   [
+    "Who takes the other side?",
+    "The Option dealer quotes a price in seconds, or you can trade with someone you know. Your counterparty always sees the terms, and that includes the dealer. Everyone else sees only the public record.",
+  ],
+  [
     "What stays private?",
     "The asset, direction, strike, size, premium and payout stay out of public transaction data. The blockchain shows funding roles, timing, proof data, deposits and withdrawals. Small numbers of traders can make activity easier to link. Share invitation codes only with your intended trading partner.",
   ],
   [
     "How is the final price determined?",
-    "The contract uses the Reflector price for the agreed five-minute interval. Either trader can initiate settlement. If the price is still missing after two hours, the contract can return the premium and collateral to their original owners.",
+    "The contract uses Reflector's price at the exact expiry. For BTC, ETH and XLM, RedStone must agree within 5% when it has a price within two hours of expiry. If the price is missing or still disputed two hours after expiry, both sides get their money back.",
   ],
   [
     "Can I use real funds?",
@@ -126,11 +132,11 @@ const steps = [
   ],
   [
     "Set your terms",
-    "Send an encrypted quote. The buyer pays the premium and the seller locks the maximum payout.",
+    "Get a firm price from the dealer, or send an encrypted request to someone you know. The buyer pays the premium and the seller locks the maximum payout.",
   ],
   [
     "Settle at expiry",
-    "Either party can settle using the expiry price from Reflector. Both vaults receive their share.",
+    "Either side can settle at the recorded price. The dealer does it for you about a minute after expiry.",
   ],
 ];
 type Props = {
@@ -274,27 +280,18 @@ export function Landing({ data, time, fresh, open, select }: Props) {
               <PrivacyLoop />
             </div>
             <div className="disclosures">
-              <dl>
-                <div>
-                  <dt>Only the two traders</dt>
-                  <dd>
-                    Asset, direction, strike, premium, position size and payout.
-                  </dd>
-                </div>
-                <div>
-                  <dt>Only you</dt>
-                  <dd>Your private balance and the notes in your vault.</dd>
-                </div>
-                <div>
-                  <dt>Public on Testnet</dt>
-                  <dd>
-                    Deposits, withdrawals, proof data, funding roles, expiry
-                    batches and oracle prices.
-                  </dd>
-                </div>
-              </dl>
+              <h3>A settled trade on Testnet</h3>
               <p>
-                Timing and small pools can still link transactions to a wallet.
+                We published this trade&apos;s terms so you can check it. Your
+                browser just compared them with the transaction.
+              </p>
+              <ChainView
+                terms={recordedTrade.terms}
+                opening={recordedTrade.opening}
+              />
+              <p>
+                Timing, deposits, withdrawals and small pools can still link
+                activity to a wallet.
               </p>
             </div>
           </div>

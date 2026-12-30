@@ -6,7 +6,8 @@ import { RELAY_UNCONFIRMED } from "../vault/relay-client";
 import { sameHost } from "./same-host";
 import { isExpiry } from "./snapshots";
 
-const MAX_REQUESTS_PER_MINUTE = 15;
+// The keeper and the dealer share this limit with every browser.
+const MAX_REQUESTS_PER_MINUTE = 30;
 const MAX_BODY_BYTES = 12_000;
 const MAX_SAMPLE_AGE_SECONDS = 86_400;
 

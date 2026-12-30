@@ -6,6 +6,7 @@ import test from "node:test";
 import { Account, Keypair, rpc } from "@stellar/stellar-sdk";
 import { calls, submit, tx } from "../src/chain";
 import { MARKET_COUNT, PRICE_LIMIT } from "../src/protocol";
+import { ContractError } from "../src/contract-errors";
 import { createRelay } from "../src/server/relay";
 import { createKeeper, scheduleSnapshot } from "../src/server/snapshots";
 
@@ -183,12 +184,24 @@ test("the relay rejects invalid times and resets its request limit after a minut
     assert.equal((await relay(request("sample", [value]), send)).status, 409);
   }
   assert.equal(sent, 0);
-  for (let i = 0; i < 12; i++)
+  for (let i = 0; i < 27; i++)
     assert.equal((await relay(request(), send)).status, 200);
   assert.equal((await relay(request(), send)).status, 429);
   time += 60;
   assert.equal((await relay(request(), send)).status, 200);
-  assert.equal(sent, 13);
+  assert.equal(sent, 28);
+});
+
+test("the relay explains a contract refusal and hides other failures", async () => {
+  const relay = createRelay(() => expiry, noWait);
+  const fail = async (error: Error) => {
+    const response = await relay(request(), () => Promise.reject(error));
+    assert.equal(response.status, 409);
+    return JSON.stringify(await response.json());
+  };
+  assert.match(await fail(new ContractError(8)), /has not expired/);
+  const hidden = await fail(Error("fetch failed for secret.example"));
+  assert(!hidden.includes("secret") && hidden.includes("could not confirm"));
 });
 
 test("the keeper waits for publication, retries a single missing market, and treats zero as final", async (t) => {
