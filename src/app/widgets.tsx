@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Price, Payoff, money } from "./charts";
+import { Segmented } from "./segmented";
 import type { Data } from "../market-data";
 import type { DealerStatus } from "../vault/dealer-client";
 import { tickers, fmt } from "../protocol";
@@ -151,7 +152,7 @@ export function Discover({
         </label>
         {!preview && (
           <div className="marketControls">
-            <div className="period filters">
+            <div className="filters">
               {["All", "Crypto", "Forex", "Commodities"].map((s) => (
                 <button
                   key={s}
@@ -418,15 +419,6 @@ export function Trade({
           )}
         </label>
         <div className="inputBox">
-          {k === "strike" && (
-            <button
-              className="step"
-              onClick={() => changeStrike(-1)}
-              aria-label="Reduce strike"
-            >
-              <Minus />
-            </button>
-          )}
           <span>$</span>
           <input
             id={k}
@@ -442,13 +434,22 @@ export function Trade({
             }}
           />
           {k === "strike" ? (
-            <button
-              className="step"
-              onClick={() => changeStrike(1)}
-              aria-label="Increase strike"
-            >
-              <Plus />
-            </button>
+            <div className="steps">
+              <button
+                className="step"
+                onClick={() => changeStrike(-1)}
+                aria-label="Reduce strike"
+              >
+                <Minus />
+              </button>
+              <button
+                className="step"
+                onClick={() => changeStrike(1)}
+                aria-label="Increase strike"
+              >
+                <Plus />
+              </button>
+            </div>
           ) : k === "exposure" ? (
             <b title="Exposure divided by premium. Not a guaranteed return.">
               {multiple(+exposure, +premium)}×
@@ -490,7 +491,8 @@ export function Trade({
           <Price points={pts} period={period} setPeriod={setPeriod} />
           <div className="source">
             <span>
-              <Activity size={14} /> Reflector Oracle <i /> 5m intervals
+              <Activity size={14} /> Reflector Oracle{" "}
+              <span className="interval">5m intervals</span>
             </span>
             <span>
               <em className={live ? "live" : ""} />
@@ -513,7 +515,7 @@ export function Trade({
                 Profit
               </span>
               <span>
-                <em style={{ background: "#cb433d" }} />
+                <em style={{ background: "var(--red)" }} />
                 Loss
               </span>
             </div>
@@ -535,37 +537,38 @@ export function Trade({
             Private
           </span>
         </div>
-        <div className="sides">
-          {["Call", "Put"].map((s, j) => (
-            <button
-              key={s}
-              onClick={() => update({ put: !!j })}
-              className={put === !!j ? (j ? "bear" : "bull") : ""}
-            >
-              {j ? <TrendingDown /> : <TrendingUp />}
-              {s}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Direction"
+          className="sides"
+          value={put}
+          onChange={(put) => update({ put })}
+          options={[
+            {
+              value: false,
+              label: "Call",
+              icon: <TrendingUp />,
+              tone: "bull",
+            },
+            { value: true, label: "Put", icon: <TrendingDown />, tone: "bear" },
+          ]}
+        />
         <div className="field">
-          <label>
-            Expiry{" "}
-            <span title="UTC">
+          <div className="fieldLabel">
+            Expiry
+            <span>
               {new Date(expiry * 1000).toUTCString().slice(5, 22)} UTC
             </span>
-          </label>
-          <div className="terms">
-            {DURATIONS.map((n) => (
-              <button
-                key={n}
-                disabled={tooLong(n)}
-                onClick={() => update({ term: n, requestedExpiry: undefined })}
-                className={term === n ? "chosen" : ""}
-              >
-                {durationLabel(n)}
-              </button>
-            ))}
           </div>
+          <Segmented
+            label="Expiry"
+            value={term}
+            onChange={(term) => update({ term, requestedExpiry: undefined })}
+            options={DURATIONS.map((hours) => ({
+              value: hours,
+              label: durationLabel(hours),
+              disabled: tooLong(hours),
+            }))}
+          />
         </div>
         {field("strike", "Strike price")}
         {field("exposure", "Exposure")}
@@ -585,28 +588,20 @@ export function Trade({
           {field("cap", "Payout cap")}
         </div>
         {!respond && (
-          <div className="field" role="group" aria-label="Trade with">
-            <label>
+          <div className="field">
+            <div className="fieldLabel">
               Trade with
               {!dealer && <span>Dealer offline</span>}
-            </label>
-            <div className="terms">
-              <button
-                disabled={!dealer}
-                className={withDealer ? "chosen" : ""}
-                aria-pressed={withDealer}
-                onClick={() => setPartner("dealer")}
-              >
-                Option dealer
-              </button>
-              <button
-                className={withDealer ? "" : "chosen"}
-                aria-pressed={!withDealer}
-                onClick={() => setPartner("peer")}
-              >
-                Someone I know
-              </button>
             </div>
+            <Segmented<Partner>
+              label="Trade with"
+              value={withDealer ? "dealer" : "peer"}
+              onChange={setPartner}
+              options={[
+                { value: "dealer", label: "Option dealer", disabled: !dealer },
+                { value: "peer", label: "Someone I know" },
+              ]}
+            />
           </div>
         )}
         <div className="details">

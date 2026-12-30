@@ -30,7 +30,7 @@ To confirm that the project works, run `npm run check`, then `npm run live` and 
 | `src/vault` | Trade steps shared by the browser and the dealer. |
 | `src/dealer` | `policy.ts` decides what to quote, `dealer.ts` holds inventory and settles, `http.ts` serves requests. |
 | `src/server` | Fee relay and price keeper. |
-| `src/app` | The website. |
+| `src/app` | The website. Control heights and corners are variables at the top of `style.css`. `segmented.tsx` is the shared control for one choice from a few. |
 | `scripts` | Processes, demos and browser checks. |
 
 ## Rules that are easy to break

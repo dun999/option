@@ -59,7 +59,10 @@ export function AppHeader({
         <div className="tools">
           <Network />
           <Appearance />
-          <button className="walletButton" onClick={goVault}>
+          <button
+            className={address ? "walletButton connected" : "walletButton"}
+            onClick={goVault}
+          >
             <Wallet size={17} />
             {address ? short(address) : "Connect wallet"}
           </button>

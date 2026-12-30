@@ -6,7 +6,7 @@ On a public venue, anyone can read a hedge and trade against it. Option uses zer
 
 [Run it](#run-it) · [Make a trade](#make-a-trade) · [Verify it on Testnet](#verify-it-on-testnet) · [How it works](#how-it-works) · [What is unfinished](#what-is-unfinished)
 
-![A trade in Portfolio, with its private terms beside the public transaction](docs/ledger-view.png)
+![A settled Testnet trade on the home page, with its private terms beside the public transaction](docs/ledger-view.png)
 
 ## Run it
 

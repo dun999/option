@@ -1,6 +1,6 @@
 .motionToggle {
-  width: 27px;
-  height: 34px;
+  width: 28px;
+  height: var(--medium);
   display: grid;
   place-items: center;
   color: var(--muted);
@@ -170,37 +170,6 @@
   }
   .appearance svg {
     animation: turn 0.36s ease-out;
-  }
-  .simToggle,
-  .sides {
-    position: relative;
-  }
-  .simToggle button[aria-pressed="true"],
-  .sides :is(.bull, .bear) {
-    box-shadow: none;
-  }
-  .simToggle::after,
-  .sides::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    bottom: -2px;
-    height: 2px;
-    width: 50%;
-    background: var(--ink);
-    transition:
-      transform 0.38s cubic-bezier(0.18, 0.8, 0.2, 1),
-      background-color 0.28s;
-  }
-  .sides::after {
-    background: var(--green);
-  }
-  .sides:has(.bear)::after {
-    background: var(--red);
-  }
-  .simToggle:has(button:last-child[aria-pressed="true"])::after,
-  .sides:has(.bear)::after {
-    transform: translateX(100%);
   }
   .simPlot .guide i {
     transition: box-shadow 0.25s;

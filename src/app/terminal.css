@@ -46,6 +46,10 @@
 .sort,
 .search,
 .title,
+.fieldLabel,
+.chartTools,
+.steps,
+.rowActions,
 .line,
 .marketTop,
 .ticker,
@@ -53,17 +57,13 @@
 .positive,
 .negative,
 .toolbar,
-.period,
 .source,
 .source span,
 .legend,
 .legend span,
 .privacy,
-.sides,
-.sides button,
 .field label,
 .inputBox,
-.terms,
 .details p,
 .step,
 .notice,
@@ -79,13 +79,14 @@
 .toolbar,
 .source,
 .field label,
+.fieldLabel,
 .details p {
   justify-content: space-between;
   gap: 12px;
 }
 .terminal footer {
   margin-top: auto;
-  padding: 27px var(--pad);
+  padding: 16px var(--pad);
   border-top: 1px solid var(--rule);
   color: var(--muted);
   font-size: 13px;
@@ -93,9 +94,13 @@
 .terminal footer span,
 .terminal footer a {
   gap: 7px;
+  min-height: var(--medium);
 }
 .screen {
-  padding: 0 var(--pad) 56px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--pad);
 }
 .screen h1 {
   font-size: clamp(39px, 4vw, 54px);
@@ -120,12 +125,14 @@
   padding-left: 3px;
 }
 .search {
-  height: 48px;
-  gap: 11px;
-  font-size: 15px;
+  height: var(--medium);
+  gap: 9px;
+  font-size: 14px;
   color: var(--muted);
-  padding: 0 5px;
-  border-bottom: 1px solid var(--border);
+  padding: 0 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-medium);
 }
 .search input,
 .inputBox input {
@@ -138,18 +145,18 @@ input::placeholder,
 textarea::placeholder {
   color: var(--muted);
 }
-.search:focus-within {
-  border-color: var(--ink);
-}
-.directory .search {
-  width: clamp(250px, 26vw, 365px);
-}
-.filters {
-  gap: 34px;
+/* Text fields light their own edge instead of drawing a second box. */
+:is(.search, .inputBox, .sort):focus-within,
+:is(.password, textarea):focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+  outline: none;
 }
 .filters button {
-  font-size: 16px;
-  height: 55px;
+  padding-inline: 5px;
+  margin-inline: -5px;
+  font-size: 14px;
+  height: 64px;
   color: var(--muted);
   font-weight: 495;
   position: relative;
@@ -163,15 +170,22 @@ textarea::placeholder {
   position: absolute;
   height: 2px;
   background: currentColor;
-  left: 0;
+  left: 5px;
   bottom: -1px;
-  right: 0;
+  right: 5px;
 }
 .sort {
   gap: 8px;
   position: relative;
-  height: 44px;
-  font-weight: 470;
+  height: var(--medium);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-medium);
+  font-size: 13px;
+  font-weight: 500;
+}
+.sort:hover {
+  background: var(--pale);
 }
 .sort select {
   cursor: pointer;
@@ -179,9 +193,6 @@ textarea::placeholder {
   inset: 0;
   opacity: 0;
   width: 100%;
-}
-.sort:focus-within {
-  outline: 2px solid var(--ink);
 }
 .listing {
   display: grid;
@@ -233,18 +244,24 @@ button.listing:hover {
 .last small {
   display: none;
 }
-.range {
-  justify-content: center;
-  gap: 12px;
+.listing .range {
+  display: grid;
+  grid-template-columns:
+    minmax(max-content, 1fr) minmax(30px, 108px)
+    minmax(max-content, 1fr);
+  gap: 10px;
   font-size: 13px;
   color: var(--muted);
   font-weight: 430;
 }
+.range > :first-child {
+  text-align: right;
+}
+.range > :last-child {
+  text-align: left;
+}
 .meter {
   position: relative;
-  min-width: 30px;
-  max-width: 108px;
-  flex: 1;
   height: 3px;
   border-radius: 4px;
   background: var(--border);
@@ -270,13 +287,14 @@ button.listing:hover {
   font-size: 14px;
 }
 .amm {
-  padding: 11px 0 11px 50px;
+  padding-left: 50px;
   font-size: 12px;
   line-height: 1.6;
   color: var(--muted);
   border-bottom: 1px solid var(--rule);
 }
 .amm summary {
+  min-height: var(--medium);
   cursor: pointer;
   width: fit-content;
   gap: 5px;
@@ -292,7 +310,7 @@ button.listing:hover {
   transform: rotate(180deg);
 }
 .amm p {
-  padding-top: 6px;
+  padding-bottom: 11px;
 }
 /* Trading desk */
 .workspace {
@@ -311,7 +329,7 @@ button.listing:hover {
   padding: 35px 0 36px clamp(24px, 2.8vw, 46px);
   display: flex;
   flex-direction: column;
-  gap: 21px;
+  gap: 20px;
 }
 .marketTop {
   gap: clamp(15px, 2vw, 30px);
@@ -319,6 +337,7 @@ button.listing:hover {
   border-bottom: 1px solid var(--rule);
 }
 .ticker {
+  min-height: var(--medium);
   gap: 10px;
   font-size: 21px;
   letter-spacing: -0.03em;
@@ -365,26 +384,21 @@ button.listing:hover {
   font-weight: 420;
 }
 .toolbar {
-  padding-block: 14px 10px;
+  padding-block: 18px 12px;
   color: var(--muted);
 }
-.period:not(.filters) {
-  gap: 25px;
+.segmented.compact {
+  height: var(--small);
+  width: 208px;
 }
-.period:not(.filters) button {
-  height: 38px;
-  font-size: 13px;
+/* The icons, not their hover boxes, line up with the edge of the column. */
+.chartTools {
+  gap: 4px;
+  margin-right: -7px;
 }
-.period:not(.filters) button.active,
-.period:not(.filters) button:hover {
-  color: var(--ink);
-  font-weight: 620;
-}
-.toolbar i,
-.source i {
-  width: 1px;
-  height: 14px;
-  background: var(--rule);
+.source .interval {
+  padding-left: 9px;
+  border-left: 1px solid var(--border);
 }
 .plot {
   position: relative;
@@ -417,7 +431,7 @@ button.listing:hover {
 .tip {
   position: absolute;
   top: 18px;
-  border-radius: 4px;
+  border-radius: var(--r-medium);
   background: var(--ink);
   color: var(--bg);
   font-size: 11px;
@@ -468,113 +482,105 @@ button.listing:hover {
   font-size: 13px;
   gap: 5px;
 }
-.sides {
-  border-bottom: 1px solid var(--rule);
+.segmented.sides {
+  --radius: var(--r-large);
+  --inset: 3px;
+  --tone: var(--green);
+  height: var(--large);
+}
+.segmented.sides:has(.bear) {
+  --tone: var(--red);
+}
+.segmented.sides::before {
+  background: color-mix(in srgb, var(--tone) var(--tint), var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 42%, var(--bg));
 }
 .sides button {
-  height: 45px;
-  flex: 1;
-  justify-content: center;
-  gap: 8px;
   font-size: 15px;
-  color: var(--muted);
+}
+.segmented.sides button:is(.bull, .bear) {
+  color: var(--tone);
 }
 .sides svg,
 .step svg {
   width: 17px;
 }
-.sides .bull {
-  color: var(--green);
-  box-shadow: 0 2px var(--green);
-}
-.sides .bear {
-  color: var(--red);
-  box-shadow: 0 2px var(--red);
-}
 .field {
   min-width: 0;
 }
-.field label {
+.field label,
+.fieldLabel {
   font-weight: 525;
-  margin-bottom: 10px;
+  line-height: 20px;
+  margin-bottom: 8px;
 }
-.field label span,
-.textlink {
+.fieldLabel span {
   color: var(--muted);
   font-size: 12px;
   font-weight: 450;
 }
+/* A small link looks its size but accepts a tap around it. */
 .textlink {
+  padding: 12px 8px;
+  margin: -12px -8px;
   color: var(--ink);
   font-size: 13px;
   font-weight: 500;
 }
+.textlink:focus-visible {
+  outline-offset: -5px;
+  border-radius: var(--r-large);
+}
 .textlink:hover {
   text-decoration: underline;
 }
-.terms {
-  gap: 7px;
-}
-.terms button,
 .inputBox,
 .password,
 textarea {
   border: 1px solid var(--border);
-  border-radius: 4px;
-}
-.terms button {
-  height: 39px;
-  flex: 1;
-  font-size: 13px;
-  color: var(--muted);
-}
-.terms button.chosen,
-.terms button:hover {
-  background: var(--pale);
-  color: var(--ink);
-  border-color: var(--ink);
+  border-radius: var(--r-large);
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
 }
 .inputBox {
-  height: 48px;
+  height: var(--large);
   gap: 8px;
   font-size: 16px;
-  padding: 0 13px;
+  padding: 0 14px;
   color: var(--muted);
-}
-.inputBox:focus-within {
-  border-color: var(--ink);
-}
-.inputBox:has(.step) {
-  padding-inline: 0;
-}
-.inputBox:has(.step) input {
-  flex: 0 1 100px;
-  text-align: center;
-}
-.inputBox:has(.step) span {
-  margin-left: auto;
 }
 .inputBox b {
   font-size: 14px;
   color: var(--ink);
   font-weight: 530;
 }
-.step {
-  width: 44px;
-  height: 44px;
+/* Both buttons sit three pixels inside the field and follow its corner. */
+.steps {
   flex: none;
+  gap: 2px;
+  margin-right: -11px;
+}
+.step {
+  position: relative;
+  width: 40px;
+  height: 40px;
   justify-content: center;
+  border-radius: var(--r-small);
+}
+.step::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 .step:hover {
   color: var(--ink);
-}
-.step:last-child {
-  margin-left: auto;
+  background: var(--pale);
 }
 .duo {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 .details {
   border-top: 1px solid var(--rule);
@@ -596,13 +602,17 @@ textarea {
 .details strong.green {
   color: var(--green);
 }
-.ticket .primary {
-  height: 51px;
+.ticket .primary,
+.box > .primary,
+.dialog :is(.primary, .secondary) {
+  flex-shrink: 0;
+  height: var(--large);
+  border-radius: var(--r-large);
   font-size: 15px;
 }
 .ticket .fine {
   text-align: center;
-  margin-top: -10px;
+  margin-top: -8px;
   font-size: 12px;
 }
 .banner {
@@ -615,10 +625,30 @@ textarea {
   color: var(--ink);
 }
 /* Private account and dialogs */
+/* Two equal panes around one center line, with rules that reach the frame */
 .columns {
+  position: relative;
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 6%;
+  align-content: start;
+  margin-inline: calc(-1 * var(--pad));
+  overflow: clip;
+}
+.columns:has(> .wide) {
+  grid-template-rows: auto 1fr;
+  align-content: stretch;
+}
+.columns::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  border-left: 1px solid var(--rule);
+}
+.columns > .box {
+  padding-inline: var(--pad);
+  margin-top: -1px;
 }
 .box,
 .empty {
@@ -646,8 +676,29 @@ textarea {
 .box .inputBox {
   margin-top: auto;
 }
-.wide {
+.title > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.columns > .wide {
+  position: relative;
   grid-column: 1/-1;
+  background: var(--bg);
+}
+.rowActions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rowActions .secondary {
+  height: var(--small);
+  padding: 0 12px;
+  gap: 7px;
+  font-size: 13px;
+}
+.rowActions svg {
+  width: 15px;
+  height: 15px;
 }
 .box code,
 .box p,
@@ -670,24 +721,36 @@ button.line:hover {
 .empty {
   text-align: center;
   align-items: center;
-  padding-block: 95px;
+  justify-content: center;
+  flex: 1;
+  padding-block: 72px;
+  border-top: 0;
 }
-.empty > svg,
 .lockSeal {
-  color: var(--ink);
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--r-large) + 2px);
+  background: var(--surface);
+}
+.lockSeal svg {
+  width: 22px;
+  stroke-width: 1.6;
 }
 .empty h2 {
   font-size: 30px;
-}
-.empty .primary {
-  margin-top: 9px;
 }
 .password,
 textarea {
   width: 100%;
   font-size: 15px;
   line-height: 1.6;
-  padding: 12px 14px;
+  padding: 11px 14px;
+}
+.password {
+  height: var(--large);
 }
 textarea {
   min-height: 130px;
@@ -714,18 +777,13 @@ textarea {
   padding-bottom: 24px;
 }
 .dialog .title h2 {
-  font-size: 29px;
+  font-size: 28px;
+}
+.dialog .title .icon {
+  margin-right: -7px;
 }
 .dialog .secondary {
   width: 100%;
-}
-.dialog .primary,
-.dialog .secondary {
-  flex-shrink: 0;
-  min-height: 48px;
-}
-.dialog .primary svg {
-  width: 18px;
 }
 .dialog .scroll {
   overflow: auto;
@@ -744,12 +802,19 @@ textarea {
   transform: translateX(-50%);
   background: var(--ink);
   color: var(--bg);
-  padding: 14px 20px;
+  min-height: var(--large);
+  padding: 12px 18px;
+  border-radius: var(--r-large);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
   gap: 12px;
   max-width: 92vw;
   width: max-content;
   font-size: 14px;
   line-height: 1.4;
+}
+.notice button {
+  padding: 14px;
+  margin: -14px;
 }
 .notice.error {
   background: #87172e;
@@ -764,7 +829,7 @@ textarea {
     gap: 18px;
     font-size: 14px;
   }
-  .range {
+  .listing .range {
     font-size: 12px;
     gap: 7px;
   }
@@ -773,7 +838,6 @@ textarea {
     gap: 10px;
   }
   .appnav {
-    margin-left: 10px;
     gap: 22px;
   }
   .appheader .network {
@@ -810,14 +874,6 @@ textarea {
   .appnav {
     gap: 15px;
     font-size: 13px;
-    margin-left: 0;
-  }
-  .appheader .headerInner {
-    gap: 15px;
-  }
-  .ticker .coin {
-    width: 29px;
-    height: 29px;
   }
 }
 @media (max-width: 900px) {
@@ -858,9 +914,6 @@ textarea {
     min-height: calc(100svh - 69px);
     padding-bottom: calc(65px + env(safe-area-inset-bottom));
   }
-  .screen {
-    padding-block: 0 52px;
-  }
   .terminal footer {
     font-size: 12px;
   }
@@ -879,7 +932,6 @@ textarea {
     border-left: 0;
     border-top: 1px solid var(--rule);
     padding: 26px 0;
-    gap: 21px;
   }
   .payoff {
     order: 3;
@@ -896,8 +948,8 @@ textarea {
   .pricePlot {
     height: 250px;
   }
-  .box input,
-  .box textarea,
+  .password,
+  textarea,
   .search input,
   .inputBox input {
     font-size: 16px;
@@ -907,15 +959,11 @@ textarea {
   }
 }
 @media (max-width: 740px) {
-  .screen {
-    padding-bottom: 46px;
-  }
   .terminal {
     width: 100%;
     border-inline: 0;
   }
   .headline {
-    margin-bottom: 21px;
     align-items: flex-start;
     flex-direction: column;
     gap: 18px;
@@ -927,11 +975,6 @@ textarea {
     margin-top: 8px;
     font-size: 12px;
   }
-  .directory .search {
-    width: 100%;
-    height: 43px;
-    padding: 0;
-  }
   .marketControls {
     gap: 3px;
   }
@@ -939,11 +982,14 @@ textarea {
     gap: clamp(12px, 4vw, 22px);
   }
   .filters button {
-    font-size: 13px;
-    height: 46px;
+    font-size: 14px;
+    height: 52px;
   }
   .sort {
-    width: 34px;
+    width: var(--medium);
+    margin-right: max(-13px, -1 * var(--pad));
+    padding: 0;
+    border: 0;
     justify-content: center;
   }
   .sort span,
@@ -971,7 +1017,7 @@ textarea {
   }
   .last small {
     display: block;
-    font: 11px var(--mono);
+    font: 12px var(--mono);
     margin-top: 4px;
   }
   .go {
@@ -985,15 +1031,10 @@ textarea {
     width: 30px;
     height: 30px;
   }
-  .assetName small {
-    font-size: 11px;
-  }
   .amm {
-    font-size: 11px;
-    padding: 10px var(--pad);
+    padding-inline: var(--pad);
   }
   .terminal footer {
-    font-size: 11px;
     gap: 8px;
   }
   .terminal footer span,
@@ -1003,8 +1044,17 @@ textarea {
   .columns {
     display: block;
   }
+  .columns::before {
+    display: none;
+  }
   .box {
-    padding: 24px 0;
+    padding: 28px 0;
+  }
+  .columns > .box:first-child {
+    margin-top: -1px;
+  }
+  .columns > .box {
+    margin-top: 0;
   }
   .dialog {
     padding: 24px;
@@ -1041,39 +1091,26 @@ textarea {
     gap: 0;
   }
   .toolbar {
-    padding: 6px 0;
+    padding: 14px 0 8px;
   }
-  .source {
-    font-size: 10.5px;
-    gap: 6px;
-  }
+  .source,
   .source span {
     gap: 6px;
   }
-  .terms button {
-    height: 42px;
+  .source .interval {
+    padding-left: 6px;
   }
   .payPlot {
     height: 162px;
   }
-  .plot {
-    font-size: 10px;
-  }
   .legend {
-    gap: 11px;
-    font-size: 11px;
+    gap: 12px;
   }
   .title h2 {
     font-size: 20px;
   }
 }
 @media (max-width: 390px) {
-  .filters {
-    gap: 12px;
-  }
-  .filters button {
-    font-size: 12px;
-  }
   .listing {
     gap: 6px;
   }
@@ -1083,16 +1120,6 @@ textarea {
   }
   .last {
     font-size: 13px;
-  }
-
-  .source {
-    font-size: 9.5px;
-  }
-  .period:not(.filters) {
-    gap: 18px;
-  }
-  .terminal footer {
-    font-size: 10px;
   }
 }
 @media (max-width: 350px) {
@@ -1109,14 +1136,9 @@ textarea {
   .negative svg {
     display: none;
   }
-  .source {
-    font-size: 9px;
-  }
-  .field label {
+  .field label,
+  .fieldLabel {
     font-size: 13px;
-  }
-  .filters {
-    gap: 9px;
   }
   .assetName .coin {
     width: 26px;
@@ -1133,6 +1155,9 @@ textarea {
     width: 22px;
     height: 22px;
   }
+  .source .interval {
+    display: none;
+  }
 }
 @media (min-width: 901px) and (max-width: 1030px) {
   .headerInner {
@@ -1141,9 +1166,6 @@ textarea {
   .appheader .walletButton {
     font-size: 13px;
     padding-inline: 14px;
-  }
-  .source {
-    font-size: 11px;
   }
 }
 .directory .marketTable {
@@ -1161,9 +1183,6 @@ textarea {
   color: var(--muted);
   font-size: 13px;
 }
-.directory .filters button {
-  font-size: 14px;
-}
 .directory button.listing:disabled {
   opacity: 1;
   color: var(--muted);
@@ -1171,19 +1190,8 @@ textarea {
 .directory button.listing:disabled:hover {
   background: var(--bg);
 }
-.directory .search,
 .dialog .search {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0 12px;
-  height: 38px;
-  gap: 9px;
-  font-size: 14px;
-}
-.directory .search:focus-within,
-.dialog .search:focus-within {
-  border-color: var(--muted);
+  flex: none;
 }
 .preview {
   padding: var(--pad);
@@ -1214,7 +1222,9 @@ textarea {
   gap: 6px;
   font-size: 13px;
   color: var(--muted);
-  margin: 20px auto 0;
+  min-height: var(--medium);
+  padding-inline: 8px;
+  margin: 8px auto -12px;
 }
 .preview .moreMarkets:hover {
   color: var(--ink);
@@ -1222,6 +1232,9 @@ textarea {
 @media (min-width: 741px) {
   .preview .freshStamp::before {
     content: "· ";
+  }
+  .previewHeading .feed {
+    text-wrap: balance;
   }
   .marketTable .listing {
     grid-template-columns: 1.2fr 0.86fr 0.76fr 2fr 1fr 0.65fr;
@@ -1231,11 +1244,27 @@ textarea {
     font-size: 12px;
     background: var(--bg);
   }
-  .screen.directory .filters button {
-    height: 48px;
+  /* Title, search and button share one line above the preview table. */
+  .preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 8px;
   }
-  .listing .range {
-    gap: 8px;
+  .previewHeading {
+    display: contents;
+  }
+  .preview .directoryBar {
+    grid-area: 1/2;
+    margin: 0;
+  }
+  .preview .marketTable {
+    grid-column: 1/-1;
+    margin-top: var(--pad);
+  }
+  .preview .moreMarkets {
+    grid-column: 1/-1;
+    justify-self: center;
   }
   .assetName small {
     margin-top: 4px;
@@ -1251,9 +1280,6 @@ textarea {
   }
 }
 @media (max-width: 740px) {
-  .directory .filters button {
-    font-size: 13px;
-  }
   .previewHeading .feed {
     font-size: 12px;
     max-width: 235px;
@@ -1277,17 +1303,11 @@ textarea {
   .directory .listing .trend {
     max-width: 90px;
   }
-  .preview .moreMarkets {
-    margin-top: 15px;
-  }
   .preview .freshStamp {
     display: block;
   }
 }
 @media (max-width: 365px) {
-  .directory .filters button {
-    font-size: 12px;
-  }
   .previewHeading button {
     padding: 0 10px;
     font-size: 12px;
@@ -1301,9 +1321,6 @@ textarea {
   }
   .previewHeading {
     gap: 8px;
-  }
-  .previewHeading .feed {
-    font-size: 11px;
   }
 }
 .orderTitle {
@@ -1350,21 +1367,15 @@ textarea {
   align-items: center;
   gap: 24px;
 }
-.screen .directoryBar {
-  padding: 14px 0;
-}
 .screen .marketControls {
   flex: 1;
 }
 .directoryBar .search {
   width: min(28vw, 300px);
 }
-.marketControls .sort {
-  font-size: 13px;
-}
+/* The marker rests on the rule above the table, like the main menu. */
 .filters button.active:after {
   background: var(--accent);
-  bottom: 2px;
 }
 .directory .filters {
   gap: clamp(14px, 2vw, 32px);
@@ -1379,9 +1390,6 @@ textarea {
 @media (max-width: 940px) {
   .directoryBar {
     gap: 16px;
-  }
-  .directory .filters button {
-    font-size: 13px;
   }
   .directoryBar .search {
     width: min(225px, 30vw);
@@ -1416,7 +1424,6 @@ textarea {
   .marketMast .feed {
     max-width: 72%;
     gap: 6px;
-    font-size: 11.5px;
   }
   .screen .directoryBar {
     padding: 16px 0 0;
@@ -1426,16 +1433,12 @@ textarea {
   }
   .directoryBar .search {
     width: 100%;
-    height: 40px;
   }
   .directory .marketControls {
     margin-top: 4px;
   }
   .directory .filters {
     gap: clamp(10px, 3.6vw, 25px);
-  }
-  .directory .filters button.active:after {
-    bottom: -1px;
   }
   .directory .coin {
     width: 28px;
@@ -1446,18 +1449,12 @@ textarea {
   }
 }
 @media (max-width: 365px) {
-  .marketMast .feed {
-    font-size: 11px;
-  }
   .marketMast.prism > .prismArt {
     width: 40%;
   }
   .directory .coin {
     width: 24px;
     height: 24px;
-  }
-  .directory .filters button {
-    font-size: 12px;
   }
 }
 /* Public record beside private terms */
@@ -1471,7 +1468,7 @@ textarea {
     display: grid;
     grid-column: 1/-1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 6%;
+    gap: 0 calc(2 * var(--pad));
   }
   .position .ledger {
     border-top: 0;
@@ -1481,11 +1478,6 @@ textarea {
 .estimate output {
   flex: 1;
   color: var(--ink);
-}
-.terms button:disabled:hover {
-  background: none;
-  color: var(--muted);
-  border-color: var(--border);
 }
 .ledger {
   display: grid;

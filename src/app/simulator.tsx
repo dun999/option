@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Coin } from "./widgets";
+import { Segmented } from "./segmented";
 
 import { tickers } from "../protocol";
 import { money } from "./charts";
@@ -80,17 +81,15 @@ export function Simulator({
             {symbol}
             <span>/USD</span>
           </h3>
-          <div className="simToggle">
-            {["Call", "Put"].map((s, i) => (
-              <button
-                key={s}
-                aria-pressed={put === !!i}
-                onClick={() => setPut(!!i)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Direction"
+            value={put}
+            onChange={setPut}
+            options={[
+              { value: false, label: "Call" },
+              { value: true, label: "Put" },
+            ]}
+          />
         </div>
         <div className="demoNumbers">
           <label htmlFor="examplePrice">

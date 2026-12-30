@@ -84,7 +84,7 @@ function Position({
             updates when that happens.
           </p>
         )}
-        <div className="flex gap-3 flex-wrap">
+        <div className="rowActions">
           {status === 0 && retry && terms.deadline > seconds && (
             <button
               className="secondary"

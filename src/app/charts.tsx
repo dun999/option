@@ -6,6 +6,7 @@ import {
   Maximize2,
   Minimize2,
 } from "lucide-react";
+import { Segmented } from "./segmented";
 export const money = (n: number, d = n < 1 ? 6 : n < 10 ? 4 : 2) =>
   n.toLocaleString("en-US", {
     maximumFractionDigits: d,
@@ -79,18 +80,17 @@ export function Price({
   return (
     <div className={full ? "fullchart" : ""}>
       <div className="toolbar">
-        <div className="period">
-          {[1, 4, 12, 24].map((n) => (
-            <button
-              className={period === n ? "active" : ""}
-              key={n}
-              onClick={() => setPeriod(n)}
-            >
-              {n}H
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-3">
+        <Segmented
+          label="Chart range"
+          className="compact"
+          value={period}
+          onChange={setPeriod}
+          options={[1, 4, 12, 24].map((hours) => ({
+            value: hours,
+            label: hours + "H",
+          }))}
+        />
+        <div className="chartTools">
           <button
             className="icon"
             title="Toggle chart fill"
@@ -98,7 +98,6 @@ export function Price({
           >
             {fill ? <AreaChart /> : <ChartNoAxesCombined />}
           </button>
-          <i />
           <button
             className="icon"
             title="Toggle expanded view"

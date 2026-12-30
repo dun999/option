@@ -92,9 +92,9 @@ export function Appearance() {
 }
 export function Network() {
   return (
-    <span className="network">
+    <span className="network" title="Connected to Stellar Testnet">
       <em />
-      Stellar Testnet
+      Testnet
     </span>
   );
 }
