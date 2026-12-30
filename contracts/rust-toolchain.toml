@@ -1,0 +1,6 @@
+# Pin the compiler. Another version produces a different Wasm hash from the
+# same source, and the deployed contract could no longer be verified.
+[toolchain]
+channel = "1.99.0"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32v1-none"]
