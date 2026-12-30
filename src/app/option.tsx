@@ -277,7 +277,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
                       ? "See your positions"
                       : "Open your inbox"}
                 </h2>
-                <p>Connect Freighter or create a local Testnet wallet.</p>
+                <p>Connect Varial or create a local Testnet wallet.</p>
                 <button className="primary" onClick={connect}>
                   Connect wallet
                 </button>

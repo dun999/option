@@ -57,6 +57,25 @@ The first two runs found two problems. Run 3 used the fixed version:
 - A dealer's deposit failed when another note reached the vault between its simulation and execution ([transaction](https://stellar.expert/explorer/testnet/tx/82eef5b119d254260f404dbd69d51e3d1f80d4a409697c42ca8798d40d291131)). It had declared 828 bytes of writes and needed 864. The dealer recovered by itself. Transactions now leave room for a full list of recent notes.
 - In run 2, the ticket took half a minute to notice a dealer that was still starting. `npm run live` now prints its link only when the dealer is ready.
 
+## Varial wallet
+
+`npm run browser:varial` traded on Testnet with the real Varial 5.54.0 extension, formerly Freighter, in Chromium 161. A person created the wallet, and the script answered its approval windows. For this run we attached the script to that browser and changed its expected balance, because the account already held test USD.
+
+| Step | Signed by | Ledger |
+| --- | --- | ---: |
+| Claim test USD | Varial | [6522713](https://stellar.expert/explorer/testnet/tx/252321571cd251ccfea6c02a7c32ee783d73d19923dc5c5fc078af91ca7d13d8) |
+| Shield $1,000 | Varial | [6522714](https://stellar.expert/explorer/testnet/tx/e949817e1910dd62fb92314a544d7473a9ae3a290c34c5c443bd97d6a0a1cb33) |
+| Open a trade with the dealer | Fee relay | [6522716](https://stellar.expert/explorer/testnet/tx/f0adedc824f010af6549da2d3ae0517a68fe844db318f0702f88b5ccafff1268) |
+| Withdraw the change | Fee relay | [6522717](https://stellar.expert/explorer/testnet/tx/fef0074673381859700b7bdea402e0b0a81e9f4394b45aa2dd568045d0f9d647) |
+
+Declining the connection or a signature left the app usable and explained why. A stand-in that answers the same messages covered a locked wallet, the wrong network and a signature from another account. The app refused all three.
+
+Testing found three problems, now fixed:
+
+- Without the extension, connecting waited forever and blocked the app. It now reports the missing extension in about two seconds, and the offline browser test covers it.
+- One failed Testnet read after a successful withdrawal showed "Unable to complete this action". The app now repeats read-only calls, then says that Testnet is not responding.
+- An account without test XLM got a raw error. The app now says to fund it.
+
 ## Instructions used
 
 | Operation | CPU instructions |
@@ -77,7 +96,7 @@ These are the limits that simulation set for the transactions above. They includ
 ## Known gaps
 
 - **The first call reveals which notes paid for it.** The vault held only two notes, and the app then filled the candidate list by repeating the real one. We found this while reading the transaction back. The app now repeats candidates at random, and a test covers it. The put above had four different candidates per side.
-- Signing with Freighter and a real two-hour outage remain untested.
+- A real two-hour outage remains untested.
 - Nobody outside the project has reviewed the contract, the circuits or the key setup.
 
 ## Earlier deployment

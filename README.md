@@ -117,6 +117,7 @@ RedStone updates about once an hour on Testnet. When it has no price within two 
 | `cd contracts && cargo test` | The contract with real proofs: the full lifecycle, replays, forged and aliased signals, refunds and oracle disputes | [rustup](https://rustup.rs) |
 | `npm run browser:offline` | Two browser wallets trade with each other and with the dealer against a simulated ledger | A running preview and `npx playwright install chromium` |
 | `npm run demo -- call` | A full trade on Testnet, with attacks | `npm run accounts` |
+| `npm run browser:varial` | A Testnet trade signed by the real Varial wallet, formerly Freighter | `npm run live` and [a new wallet](docs/guide.md#test-with-the-varial-wallet) |
 
 [The workflow](.github/workflows/check.yml) runs the first three on every push. Contributors and coding agents can start with [AGENTS.md](AGENTS.md) and the [code map](docs/guide.md#code-map).
 
@@ -130,13 +131,14 @@ RedStone updates about once an hour on Testnet. When it has no price within two 
 | Dealer | One dealer with fixed limits: payouts up to $1,000 and seven days. It doesn't hedge its risk. |
 | Trading out | A position can't be sold or closed before expiry. |
 | Simulated parts | The landing page's payoff slider uses made-up prices. `npm run browser:offline` simulates the ledger. Charts show [saved prices](src/history.json) when the live feed is down, and trading stops until it recovers. |
-| Not tested | Signing with the Freighter wallet, and a real two-hour oracle outage on Testnet. Rust tests cover the refund with mock oracles and real proofs. |
+| Not tested | A real two-hour oracle outage on Testnet. Rust tests cover the refund with mock oracles and real proofs. |
 
 ## Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
 | Friendbot times out | Run the command again. It reuses the saved accounts. In a browser wallet, choose **Fund XLM** in Vault. |
+| "Varial not found" | Install or enable the extension and reload, or choose **Create local Testnet wallet**. |
 | "Dealer offline" on the ticket | Start the app with `npm run live`, not `npm run preview`. |
 | "The dealer is adding collateral" | Wait a minute. The dealer makes several deposits when it first starts. |
 | Live prices unavailable | The app retries every minute. Trading stays off until Reflector has a recent price. |

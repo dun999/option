@@ -123,6 +123,26 @@ export function tx(account: Account, operation: xdr.Operation) {
     .build();
 }
 
+const delay = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// A simulation changes nothing, so it is safe to repeat. The public RPC server
+// sometimes fails one, and the SDK then rejects with a plain object.
+async function simulate(transaction: Transaction) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await server.simulateTransaction(transaction);
+    } catch (cause) {
+      if (attempt === 2)
+        throw Error(
+          "Stellar Testnet is not responding. Sync before you retry.",
+          { cause },
+        );
+      await delay(500 * 2 ** attempt);
+    }
+  }
+}
+
 export function read<T>(request: Query<T>): Promise<T>;
 export function read(request: xdr.Operation): Promise<unknown>;
 export async function read(request: Query<unknown> | xdr.Operation) {
@@ -132,7 +152,7 @@ export async function read(request: Query<unknown> | xdr.Operation) {
     "0",
   );
   const operation = "operation" in request ? request.operation : request;
-  const result = await server.simulateTransaction(tx(source, operation));
+  const result = await simulate(tx(source, operation));
   if (!rpc.Api.isSimulationSuccess(result) || !result.result)
     throw Error("Contract read failed");
   const value: unknown = scValToNative(result.result.retval);
@@ -160,7 +180,7 @@ export function addSpareRoom(data: SorobanDataBuilder) {
 
 export async function prepare(addr: string, operation: xdr.Operation) {
   const raw = tx(await server.getAccount(addr), operation);
-  const simulation = await server.simulateTransaction(raw);
+  const simulation = await simulate(raw);
   if (!rpc.Api.isSimulationSuccess(simulation)) {
     const reason = "error" in simulation ? simulation.error : "";
     throw (
@@ -181,9 +201,6 @@ type SubmissionRpc = {
     hash: string,
   ): Promise<Pick<rpc.Api.GetTransactionResponse, "status">>;
 };
-
-const delay = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function unconfirmed(hash: string, cause?: unknown) {
   return Error("Confirmation pending. Refresh before retrying. " + hash, {

@@ -8,7 +8,7 @@ import { countdown, TermsView } from "./terms-view";
 import { Coin } from "./widgets";
 import { money } from "./charts";
 
-export type Login = "Unlock" | "Local" | "Freighter" | "Restore";
+export type Login = "Unlock" | "Local" | "Varial" | "Restore";
 export function Dialogs({
   modal,
   setModal,
@@ -161,10 +161,10 @@ export function Dialogs({
                 <button
                   className="primary"
                   disabled={!!busy}
-                  onClick={() => authenticate("Freighter")}
+                  onClick={() => authenticate("Varial")}
                 >
                   <Wallet />
-                  Connect Freighter
+                  Connect Varial
                 </button>
                 <button
                   className="secondary"
@@ -174,8 +174,8 @@ export function Dialogs({
                   Create local Testnet wallet
                 </button>
                 <small>
-                  A local wallet is funded with test credits for you. This takes
-                  about 30 seconds.
+                  Varial was formerly called Freighter. A local wallet is funded
+                  with test credits for you, which takes about 30 seconds.
                 </small>
               </>
             )}

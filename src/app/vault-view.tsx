@@ -104,7 +104,7 @@ export function VaultView({
       </section>
       <section className="box wide">
         <div className="title">
-          <h2>{local ? "Local Testnet wallet" : "Freighter"}</h2>
+          <h2>{local ? "Local Testnet wallet" : "Varial wallet"}</h2>
           <button className="textlink" disabled={!!busy} onClick={disconnect}>
             Lock vault
           </button>

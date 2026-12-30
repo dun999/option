@@ -16,6 +16,7 @@ Run everything from the repository root with Node.js 22.12+ or 24.
 | Contract tests | `cd contracts && cargo test` | Needs rustup. The compiler version is pinned. |
 | Full trade in a browser, no network | `npm run browser:offline` | Needs a running preview and `npx playwright install chromium`. |
 | Full trade on Testnet, no browser | `npm run accounts`, then `npm run demo -- call` | 3–9 minutes. Resumes after an interruption. |
+| Trade with the real Varial wallet | `npm run browser:varial` | Needs `npm run live` and a person to create the wallet. [Steps](docs/guide.md#test-with-the-varial-wallet). |
 | Read a public transaction | `npm run inspect -- <hash>` | Read-only. |
 
 To confirm that the project works, run `npm run check`, then `npm run live` and follow [the browser trade](README.md#make-a-trade).

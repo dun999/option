@@ -12,6 +12,7 @@ import { type Session, type State } from "./model";
 import { createRelayClient } from "./relay-client";
 import { ledger } from "./sync";
 import type { Client } from "./trades";
+import * as varial from "./varial";
 
 export async function create(pass: string, local: boolean): Promise<Session> {
   if (pass.length < 10) throw Error("Use at least 10 characters");
@@ -21,13 +22,7 @@ export async function create(pass: string, local: boolean): Promise<Session> {
     address = k.publicKey();
     wallet = k.secret();
   } else {
-    const api = await import("@stellar/freighter-api");
-    const result = await api.requestAccess();
-    if (!result.address)
-      throw Error("Install or unlock Freighter, then connect on Testnet.");
-    address = result.address;
-    if ((await api.getNetwork()).networkPassphrase !== networkPassphrase)
-      throw Error("Switch Freighter to Testnet first");
+    address = await varial.connect();
   }
   return {
     v: { address, wallet, notes: [], deals: [], requests: {}, links: [] },
@@ -58,13 +53,8 @@ export async function walletSend(v: State, deposit?: Note) {
     t.sign(Keypair.fromSecret(v.wallet));
     return submit(t);
   }
-  const api = await import("@stellar/freighter-api");
-  const result = await api.signTransaction(t.toXDR(), {
-    networkPassphrase,
-    address: v.address,
-  });
-  if (!result.signedTxXdr) throw Error("Signing cancelled");
-  return submit(new Transaction(result.signedTxXdr, networkPassphrase));
+  const signed = await varial.sign(v.address, t.toXDR());
+  return submit(new Transaction(signed, networkPassphrase));
 }
 
 declare global {

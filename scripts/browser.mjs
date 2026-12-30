@@ -31,6 +31,10 @@ async function login() {
   await p.goto(origin);
   await p.locator("header").getByRole("button", { name: "Launch app" }).click();
   await click(p, "Connect wallet");
+  // This browser has no wallet extension. Connecting must say so, not hang.
+  await p.locator("input[type=password]").fill(pass);
+  await click(p, "Connect Varial");
+  await p.getByText(/Varial not found/).waitFor({ timeout: 10000 });
   if (fixture) {
     await click(p, "Import encrypted backup");
     await p.locator("input[type=password]").fill(pass);

@@ -19,7 +19,7 @@ Run `node scripts/motion.mjs` against the same server to verify the hero, steps,
 ## Two-wallet walkthrough
 
 1. Start the app with `npm run live`. Use two separate browser profiles. In each, select **Launch app**, then **Connect wallet**, and enter a different vault passphrase of at least 10 characters. **Create local Testnet wallet** gets test XLM from Friendbot, claims 10,000 test USD and shields 1,000. If Friendbot times out, retry with **Fund XLM**.
-2. To use Freighter instead, connect an already funded Testnet account, then claim test USD and shield 1,000 in **Vault**. Each side needs one available note large enough for its obligation. Save encrypted backups after changing state. The passphrase is required to restore a backup.
+2. To use the Varial extension instead (formerly Freighter), switch it to Testnet, connect an already funded account, then claim test USD and shield 1,000 in **Vault**. Each side needs one available note large enough for its obligation. Save encrypted backups after changing state. The passphrase is required to restore a backup.
 3. In the buyer's **Trade** tab, choose **Someone I know**, then the asset, call or put, expiry, strike, exposure, premium and cap. Request a quote. Copy the request from **Private Quotes** and deliver it over an authenticated private channel.
 4. In the seller's **Private Quotes** tab, paste the request. Review the seller's risk, quantity and actual expiry. Adjust terms if desired. Send the offer, then copy the reply code to the buyer. Keep the vault and its latest backup. The note is reserved locally until acceptance or the displayed deadline (at most 30 minutes).
 5. The buyer opens the reply under **Private Quotes**. Review the final terms carefully, including any changes in quantity or expiry since the request. Acceptance submits both proofs together. Use **Portfolio → Sync** in either wallet. On an interrupted transaction, sync before retrying. Withdrawing an already spent note is rejected on-chain.
@@ -82,6 +82,18 @@ npm run dealer
 | `DEALER_PORT` | The dealer | `3148` |
 | `DEALER_URL` | The app, to find the dealer | `http://127.0.0.1:3148` |
 | `CHROME` | Browser checks | Playwright's Chromium |
+| `VARIAL` | `npm run browser:varial`, to load the unpacked extension | None |
+
+## Test with the Varial wallet
+
+Varial is the browser extension formerly called Freighter. This test uses the real one on Testnet:
+
+1. Start the app with `npm run live` and install a browser with `npx playwright install chromium`.
+2. Download the latest `build-*.zip` from [Varial's releases](https://github.com/stellar/freighter/releases) and unzip it.
+3. Run `VARIAL=/path/to/the/folder npm run browser:varial`. A new browser window opens.
+4. In that window, create a wallet, switch it to **Test Net** and choose **Fund with Friendbot**. Never import a real wallet.
+
+The script then declines a connection and a signature, approves both, shields $1,000, trades with the dealer and withdraws the change. It never handles the wallet's password.
 
 ## Host it
 
@@ -94,6 +106,7 @@ Set `HOST=0.0.0.0` only if the proxy runs on another machine. The dealer listens
 | To change | Start here | What to preserve |
 | --- | --- | --- |
 | Prices and charts | [Market feeds](../src/markets.ts), [cache](../src/market-cache.ts), [browser refresh](../src/app/use-market-data.ts) | A missing optional feed should leave BTC usable. Cached chart history alone cannot enable trading. |
+| Wallets | [Varial extension](../src/vault/varial.ts), [local wallet](../src/vault/wallet.ts) | Most extension calls wait forever when it is missing, so check for it first. |
 | Quotes and payouts | [Ticket](../src/ticket.ts), [trade preparation](../src/vault/trades.ts), [protocol](../src/protocol.ts) | Amounts use integer micro-units. The order of trade fields and public signals must match the circuits. |
 | The dealer | [Limits and quotes](../src/dealer/policy.ts), [inventory and settlement](../src/dealer/dealer.ts), [pricing](../src/pricing.ts), [process](../scripts/dealer.ts) | Two quotes never share a note. Save the seller's secrets before replying. |
 | The ledger view | [Transaction decoder](../src/evidence.ts), [comparison](../src/app/chain-view.tsx) | Read values from the submitted transaction, never from the saved trade. |

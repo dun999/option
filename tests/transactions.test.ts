@@ -6,10 +6,11 @@ import test from "node:test";
 import {
   Account,
   Keypair,
+  nativeToScVal,
   rpc,
   SorobanDataBuilder,
 } from "@stellar/stellar-sdk";
-import { addSpareRoom, calls, submit, tx } from "../src/chain";
+import { addSpareRoom, calls, read, server, submit, tx } from "../src/chain";
 import { MARKET_COUNT, PRICE_LIMIT } from "../src/protocol";
 import { ContractError } from "../src/contract-errors";
 import { createRelay } from "../src/server/relay";
@@ -46,6 +47,27 @@ test("RPC decoders distinguish a missing result from a real zero or false", () =
   assert.throws(() => calls.status("1").decode(3));
   assert.throws(() => calls.batch(expiry).decode([0n]));
   assert.throws(() => calls.batch(expiry).decode(Array(MARKET_COUNT).fill(0)));
+});
+
+test("a brief RPC fault is retried and a lasting one is explained", async (t) => {
+  // The SDK rejects with the server's reply itself, which is not an Error.
+  const fault = { code: -32603, message: "internal error" };
+  let faults = 1;
+  const simulation = t.mock.method(server, "simulateTransaction", async () => {
+    if (faults-- > 0) throw fault;
+    return {
+      latestLedger: 1,
+      transactionData: new SorobanDataBuilder(),
+      result: { retval: nativeToScVal(5n, { type: "u64" }) },
+    };
+  });
+  const { operation } = calls.recent();
+  assert.equal(await read(operation), 5n);
+  assert.equal(simulation.mock.callCount(), 2);
+
+  faults = Infinity;
+  await assert.rejects(read(operation), /Testnet is not responding/);
+  assert.equal(simulation.mock.callCount(), 5);
 });
 
 test("explicit busy replies can be retried, then duplicate submissions are polled without resending", async () => {
