@@ -77,7 +77,7 @@ const memory = (state: State): Vault & { saves: number } => ({
 });
 
 test("large encrypted backups round trip and malformed snapshots are rejected", async () => {
-  const session = await create(pass, true);
+  const session = await create(pass, "Local");
   session.v.links.push({ label: "Offer · BTC", code: "x".repeat(200_000) });
   session.v.deals.push(deal(1, soon()));
   const encrypted = await backup(session);
@@ -138,7 +138,7 @@ test("the note tree matches a direct computation, however it grows", () => {
 });
 
 test("a pending offer reserves its notes until nobody can accept it", async () => {
-  const { v } = await create(pass, true);
+  const { v } = await create(pass, "Local");
   const venue = createSimulation({ now });
   const active = deal(1, soon() + 3600, now() + 60);
   const expired = deal(1, soon() + 3600, now() - 1);
@@ -153,7 +153,7 @@ test("a pending offer reserves its notes until nobody can accept it", async () =
 });
 
 test("settled trades share one price lookup and recover each payout once", async () => {
-  const { v } = await create(pass, true);
+  const { v } = await create(pass, "Local");
   const expiry = soon() - 300;
   const [buyer, seller] = [deal(0, expiry), deal(1, expiry)];
   v.deals = [buyer, seller];
@@ -191,7 +191,7 @@ test("settled trades share one price lookup and recover each payout once", async
 });
 
 test("a failed read leaves the previous snapshot intact", async () => {
-  const { v } = await create(pass, true);
+  const { v } = await create(pass, "Local");
   v.deals = [deal(0, soon() - 300)];
   const original = structuredClone(v);
   const venue = createSimulation({ now });
@@ -237,7 +237,7 @@ test("the smallest note or pair that covers an amount is chosen", () => {
 });
 
 test("small notes are joined to cover an amount, and withdrawals keep the rest", async () => {
-  const { v } = await create(pass, true);
+  const { v } = await create(pass, "Local");
   const venue = createSimulation({ now });
   const client = {
     prove: fakeProve,
@@ -271,7 +271,7 @@ test("small notes are joined to cover an amount, and withdrawals keep the rest",
 });
 
 test("new secrets are saved before anything is sent", async () => {
-  const { v } = await create(pass, true);
+  const { v } = await create(pass, "Local");
   const venue = createSimulation({ now });
   const note: Note = newNote(units(10));
   v.notes = [note];

@@ -201,6 +201,35 @@ try {
     await page.goto(origin);
     await page.getByText(/Live prices are unavailable right now/).waitFor();
     await sizes();
+
+    // Changing sides before the first price must not suppress the initial strike.
+    feed = true;
+    let resume;
+    const pending = new Promise((resolve) => {
+      resume = resolve;
+    });
+    await page.route(
+      origin + "/api/markets",
+      async (route) => {
+        await pending;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await page.goto(origin + "/market#trade", {
+      waitUntil: "domcontentloaded",
+    });
+    await click("Sell");
+    resume();
+    await page.waitForFunction(
+      () => Number(document.querySelector("#strike")?.value) > 0,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Sell", exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
   }
   console.log(
     offline ? "Offline layout checks" : "Live layout checks",

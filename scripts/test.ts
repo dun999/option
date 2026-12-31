@@ -68,7 +68,7 @@ async function run() {
 
   // One vault per person, as the browser keeps it.
   async function trader(dollars: number) {
-    const session = await create(random(), true);
+    const session = await create(random(), "Local");
     let state: State = session.v;
     const note = newNote(units(dollars));
     state = { ...state, notes: [note] };

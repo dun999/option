@@ -50,9 +50,21 @@ export type PendingRequest = {
   privateKey: JsonWebKey;
   created: number;
 };
+export const providers = [
+  "Varial",
+  "xBull",
+  "Albedo",
+  "Rabet",
+  "Hana",
+  "Scopuly",
+] as const;
+export type Provider = (typeof providers)[number];
+
 export type State = {
   address: string;
   wallet?: string;
+  // Older extension backups have no provider and use Varial.
+  provider?: Provider;
   notes: Note[];
   deals: Deal[];
   requests: Record<string, PendingRequest>;
@@ -174,6 +186,10 @@ export function isVault(value: unknown): value is State {
   return (
     typeof address === "string" &&
     StrKey.isValidEd25519PublicKey(address) &&
+    optional(
+      value.provider,
+      (name) => wallet === undefined && providers.some((p) => p === name),
+    ) &&
     optional(
       wallet,
       (wallet) =>

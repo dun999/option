@@ -111,7 +111,7 @@ const questions = [
   ],
   [
     "Who takes the other side?",
-    "Dealers compete for each request and answer in seconds, or you can trade with someone you know. The dealers you ask see the terms, and so does your counterparty. Everyone else sees only the public record. This site runs both of its dealers itself. The code is open, so anyone can run another.",
+    "Dealers compete for each request, or you can trade with someone you know. The quote server and the dealers you ask can read the request. Both traders know the final terms. This site runs both dealers.",
   ],
   [
     "What stays private?",
@@ -130,7 +130,7 @@ const questions = [
 const steps = [
   [
     "Fund your vault",
-    "Connect a wallet and deposit USDC. From then on, nobody can see what you do with it.",
+    "Deposit Testnet USDC into the contract. The deposit is public. Your browser proves you can pay without revealing which deposit you used.",
   ],
   [
     "Set your terms",
@@ -212,8 +212,8 @@ export function Landing({ data, time, fresh, open, start }: Props) {
             <br /> without liquidation.
           </h1>
           <p>
-            Trade private options on Stellar across crypto, forex and gold. Your
-            risk is limited to the premium you pay upfront.
+            Trade private options on Stellar across crypto, forex and gold. As a
+            buyer, you risk only the premium you pay upfront.
           </p>
           <div className="actions">
             <button className="primary" onClick={() => open("Trade")}>

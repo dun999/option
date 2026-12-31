@@ -46,6 +46,7 @@ export function useVault(
   { run, setBusy, setToast }: ReturnType<typeof useTask>,
   { navigate, setModal }: ReturnType<typeof useNavigation>,
 ) {
+  const [prompt, setPrompt] = useState<AbortController>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   // A task runs across many renders and must always see its own last save.
   const latest = useRef<Snapshot>(undefined);
@@ -102,7 +103,11 @@ export function useVault(
   async function shield(value: string) {
     const note = newNote(value);
     await vault.addNotes([note]);
-    await account.deposit(vaultState().address, note, signer(vaultState()));
+    await account.deposit(
+      vaultState().address,
+      note,
+      signer(vaultState(), setPrompt),
+    );
   }
 
   const login = (kind: Login, pass: string, raw?: string) =>
@@ -110,7 +115,7 @@ export function useVault(
       const session =
         kind === "Unlock" || kind === "Restore"
           ? await restore(pass, raw)
-          : await create(pass, kind === "Local");
+          : await create(pass, kind, setPrompt);
       if (
         kind !== "Unlock" &&
         hasVault() &&
@@ -122,6 +127,7 @@ export function useVault(
       await commit({ session, public: {}, available: [] });
       setModal("");
       if (kind !== "Local") {
+        if (kind !== "Unlock" && kind !== "Restore") navigate("Vault");
         setBusy("Reading the ledger");
         await sync();
         setToast("Vault unlocked");
@@ -129,13 +135,21 @@ export function useVault(
       }
       // A new local wallet is empty. Testnet pays for it, so make it ready.
       const { address } = session.v;
-      setBusy(`Creating your ${network.name} account`);
-      await account.createAccount(address);
-      setBusy("Buying USDC on the Stellar exchange");
-      await account.swap(address, BigInt(STARTING_SWAP), signer(session.v));
-      setBusy(`Moving $${money(fmt(STARTING_DEPOSIT), 0)} into your vault`);
-      await shield(STARTING_DEPOSIT);
-      await sync();
+      try {
+        setBusy(`Creating your ${network.name} account`);
+        await account.createAccount(address);
+        setBusy("Buying USDC on the Stellar exchange");
+        await account.swap(address, BigInt(STARTING_SWAP), signer(session.v));
+        setBusy(`Moving $${money(fmt(STARTING_DEPOSIT), 0)} into your vault`);
+        await shield(STARTING_DEPOSIT);
+        await sync();
+      } catch (cause) {
+        // Keep the saved wallet. Read back completed steps without resubmitting.
+        navigate("Vault");
+        setBusy("Checking wallet balances");
+        await sync().catch(() => {});
+        throw cause;
+      }
       setToast("Wallet ready to trade");
     });
 
@@ -162,7 +176,11 @@ export function useVault(
         throw Error(
           `Keep at least ${fmt(FEE_RESERVE)} XLM in the account for fees.`,
         );
-      await account.swap(vaultState().address, amount, signer(vaultState()));
+      await account.swap(
+        vaultState().address,
+        amount,
+        signer(vaultState(), setPrompt),
+      );
       await sync();
       setToast("USDC received");
     });
@@ -248,6 +266,7 @@ export function useVault(
       latest.current = undefined;
       setSnapshot(undefined);
     },
+    prompt,
     controls: {
       held: snapshot?.public ?? {},
       available: total(snapshot?.available ?? []),

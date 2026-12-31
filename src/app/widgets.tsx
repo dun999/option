@@ -411,6 +411,7 @@ export function Trade({
           {label}
           {k === "strike" && (
             <button
+              disabled={!live}
               onClick={() => update({ strike: spotStrike(spot) })}
               className="textlink"
             >

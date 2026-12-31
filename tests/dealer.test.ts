@@ -270,7 +270,7 @@ function fixture(
 type Dealer = ReturnType<typeof createDealer>;
 
 async function customer(venue: ReturnType<typeof createSimulation>) {
-  let state = (await create(random(), true)).v;
+  let state = (await create(random(), "Local")).v;
   const note = newNote(units(5000));
   state.notes.push(note);
   venue.deposit(note);
@@ -450,7 +450,7 @@ test("the dealer settles after expiry and backs off while it is unconfirmed", as
 });
 
 test("compacting keeps live offers and drops only provably dead ones", async () => {
-  const { v } = await create(random(), true);
+  const { v } = await create(random(), "Local");
   const time = now();
   const deal = (status: TradeStatus, until: number): Deal => {
     const secret = random();

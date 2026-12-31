@@ -1,6 +1,6 @@
 # Trading and development guide
 
-[Quick start](../README.md#run-it) · [Testnet transactions](../VERIFICATION.md)
+[Quick start](../README.md#how-to-run) · [Testnet transactions](../VERIFICATION.md)
 
 Run all commands from the repository root. Use Stellar Testnet accounts only. USDC on Testnet is issued by Circle and has no value.
 
@@ -17,7 +17,7 @@ Run all commands from the repository root. Use Stellar Testnet accounts only. US
 
 You need two browser profiles, each with its own wallet.
 
-1. In each profile choose **Connect wallet**, enter a passphrase of 10 or more characters and choose **Create local wallet**. To use the Varial extension instead (formerly Freighter), switch it to Testnet and choose **Connect Varial**. Then buy and deposit USDC in **Vault**.
+1. In each profile choose **Connect wallet**, enter a passphrase of 10 or more characters and choose **Create local wallet**. For an external wallet, follow the [Stellar wallet steps](../README.md#stellar-wallets).
 2. The first trader opens **Trade**, chooses **Buy** or **Sell**, sets the terms, and under **Trade with** picks **Someone I know**. Copy the request from **Private Quotes** and send it over a channel you trust. Anyone who has a request code can read the request.
 3. The second trader pastes the code under **Private Quotes**, checks the terms, changes them if needed and sends an offer. The reply code can only be read by the vault that asked. The offer reserves notes in the second vault until it expires.
 4. The first trader opens the reply, checks the final terms and accepts. One transaction opens both sides.
@@ -34,7 +34,7 @@ A call pays the price at expiry minus the strike, and a put the reverse. Multipl
 
 ### How a dealer sets a price
 
-1. **Volatility** comes from real history: 30 days of hourly prices from Hyperliquid for crypto and gold, and 90 days of ECB rates from Frankfurter for currencies. Short options follow the last day, long ones mostly the last month. ARS and the dollar stablecoins have no source, so dealers don't quote them.
+1. **Volatility** comes from real history: 30 days of hourly prices from Hyperliquid for crypto and gold, and 90 days of ECB rates from Frankfurter for currencies. Short options follow the last day, long ones mostly the last month. For ARS, dollar stablecoins and other markets without external history, the app can measure volatility from Reflector’s own observations.
 2. **Fair value** is Black–Scholes. A capped option is one option bought and another sold where the payout reaches the cap.
 3. **The spread** adds part of the volatility when the dealer sells and subtracts it when it buys.
 4. **The firm quote** costs what the market can move in the two minutes that the price stands.
@@ -133,7 +133,7 @@ docker run -p 3147:3147 -v option:/app/build option
 | To change | Start here | What to preserve |
 | --- | --- | --- |
 | Prices and charts | [Market feeds](../src/markets.ts), [browser refresh](../src/app/use-market-data.ts), [volatility](../src/volatility.ts) | Show live prices or none. |
-| Wallets | [Accounts and USDC](../src/vault/account.ts), [Varial](../src/vault/varial.ts), [local wallet](../src/vault/wallet.ts) | Most extension calls wait forever when it is missing, so check for it first. |
+| Wallets | [Accounts and USDC](../src/vault/account.ts), [wallet providers](../src/vault/providers.ts), [signing](../src/vault/wallet.ts) | Most extension calls wait forever when it is missing, so check for it first. |
 | Opening and settling | [Trades](../src/vault/trades.ts), [protocol](../src/protocol.ts), [ticket](../src/ticket.ts) | Amounts are integer micro-units. The order of terms and public signals must match the circuits. |
 | Leaving early | [Exits](../src/vault/exits.ts), [bid checks](../src/vault/bids.ts) | Check what a bid really pays before consenting to it. |
 | Notes and proofs | [Notes](../src/vault/notes.ts), [tree](../src/tree.ts), [circuits](../circuits) | Save new secrets before sending anything. |

@@ -2,12 +2,13 @@ import { Search, Wallet, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Data } from "../market-data";
 import { network } from "../network";
+import { providers, type Provider } from "../vault/model";
 import { tickers } from "../protocol";
 import type { Dialog } from "./use-navigation";
 import { Coin } from "./widgets";
 import { money } from "./charts";
 
-export type Login = "Unlock" | "Local" | "Varial" | "Restore";
+export type Login = "Unlock" | "Local" | Provider | "Restore";
 export function Dialogs({
   modal,
   setModal,
@@ -27,6 +28,7 @@ export function Dialogs({
   onLogin: (kind: Login, pass: string, backup?: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [provider, setProvider] = useState<Provider>("Varial");
   const [pass, setPass] = useState("");
   const [restored, setRestored] = useState("");
   const authenticate = (kind: Login) =>
@@ -91,8 +93,8 @@ export function Dialogs({
         ) : (
           <>
             <p>
-              Protect your private notes and keys with a local passphrase. Keep
-              it safe. There is no reset.
+              Use a separate passphrase for this browser vault. Never enter a
+              wallet seed phrase or private key. There is no reset.
             </p>
             <input
               className="password"
@@ -141,27 +143,50 @@ export function Dialogs({
                 <button
                   className="primary"
                   disabled={!!busy}
-                  onClick={() => authenticate("Varial")}
-                >
-                  <Wallet />
-                  Connect Varial
-                </button>
-                <button
-                  className="secondary"
-                  disabled={!!busy}
                   onClick={() => authenticate("Local")}
                 >
                   Create local wallet
                 </button>
                 <small>
-                  Varial was formerly called Freighter. A local wallet gets free{" "}
-                  {network.name} XLM, exchanges it for USDC and deposits $1,000,
-                  which takes about 30 seconds.
+                  No extension needed. A new wallet gets free {network.name}{" "}
+                  XLM, exchanges it for USDC and deposits $1,000 into your
+                  vault.
+                </small>
+                <label className="walletChoice">
+                  Or use a Stellar wallet on {network.name}
+                  <select
+                    disabled={!!busy}
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value as Provider)}
+                  >
+                    {providers.map((name) => (
+                      <option key={name} value={name}>
+                        {name === "Varial"
+                          ? "Varial (formerly Freighter)"
+                          : name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="secondary"
+                  disabled={!!busy}
+                  onClick={() => authenticate(provider)}
+                >
+                  <Wallet />
+                  Connect {provider}
+                </button>
+                <small>
+                  {provider === "Albedo" || provider === "xBull"
+                    ? "Set up your wallet first and allow pop-ups."
+                    : "Enable the wallet extension."}{" "}
+                  After connecting, deposit Testnet USDC in Vault.
                 </small>
               </>
             )}
             <button
               className="textlink"
+              disabled={!!busy}
               onClick={() =>
                 setModal(
                   modal === "Restore backup"

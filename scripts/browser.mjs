@@ -57,8 +57,14 @@ async function login(name) {
   await click(page, "Connect wallet");
   // This browser has no wallet extension. Connecting must say so, not hang.
   await page.locator("input[type=password]").fill(pass);
-  await click(page, "Connect Varial");
-  await page.getByText(/Varial not found/).waitFor({ timeout: 10000 });
+  const wallets = page.getByRole("combobox", { name: /Stellar wallet/ });
+  for (const name of ["Varial", "Rabet", "Hana", "Scopuly"]) {
+    await wallets.selectOption(name);
+    await click(page, "Connect " + name);
+    await page
+      .getByText(name + " not found", { exact: false })
+      .waitFor({ timeout: 10000 });
+  }
   await click(page, "Create local wallet");
   await wait(page);
   await click(page, "Vault");

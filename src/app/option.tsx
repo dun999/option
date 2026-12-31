@@ -68,7 +68,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   const dealers = useDealers();
   const [choice, setChoice] = useState<Partner>("dealers");
   const [draft, setTicket] = useState(initialTicket);
-  const edited = useRef(false);
+  const strikeSet = useRef(false);
   // Somebody else's request, to open a trade or to leave one.
   const [invitation, setInvitation] = useState<Request>();
   const [leaving, setLeaving] = useState<Request>();
@@ -86,13 +86,13 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   // already chosen a strike.
   useEffect(() => {
     const spot = data.series[tickers[0]]?.at(-1)?.[1];
-    if (!fresh || !spot || edited.current) return;
-    edited.current = true;
+    if (!fresh || !spot || strikeSet.current) return;
+    strikeSet.current = true;
     setTicket((previous) => ({ ...previous, strike: spotStrike(spot) }));
   }, [data, fresh]);
-  function edit(next: (previous: Ticket) => Ticket) {
-    edited.current = true;
-    setTicket(next);
+  function edit(patch: Partial<Ticket>) {
+    if (patch.strike !== undefined) strikeSet.current = true;
+    setTicket((previous) => ({ ...previous, ...patch }));
   }
 
   function newRequest() {
@@ -102,7 +102,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   function select(i: number) {
     const mark = data.series[tickers[i]]?.at(-1)?.[1];
     if (!mark) return;
-    edit((previous) => ({ ...previous, i, strike: spotStrike(mark) }));
+    edit({ i, strike: spotStrike(mark) });
     newRequest();
   }
   function goVault() {
@@ -247,7 +247,8 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
       }
       const spot = data.series[tickers[market]]?.at(-1)?.[1];
       if (!spot) throw Error("This market has no live price. Retry shortly.");
-      edit(() => responseTicket(request, spot, time));
+      strikeSet.current = true;
+      setTicket(responseTicket(request, spot, time));
       setInvitation(request);
       navigate("Trade");
     });
@@ -347,7 +348,8 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
         time={time}
         open={navigate}
         start={(example) => {
-          edit(() => example);
+          strikeSet.current = true;
+          setTicket(example);
           newRequest();
         }}
       />
@@ -387,7 +389,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
             ticket={ticket}
             fresh={fresh}
             time={time}
-            update={(patch) => edit((previous) => ({ ...previous, ...patch }))}
+            update={edit}
             dealers={dealers}
             partner={partner}
             setPartner={setChoice}
@@ -430,7 +432,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
                       ? "See your positions"
                       : "Open your inbox"}
                 </h2>
-                <p>Connect Varial or create a local wallet.</p>
+                <p>Connect a Stellar wallet or create a local wallet.</p>
                 <button className="primary" onClick={connect}>
                   Connect wallet
                 </button>
@@ -440,7 +442,9 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
                 {...vault.controls}
                 busy={busy}
                 address={state.address}
-                local={!!state.wallet}
+                walletName={
+                  state.wallet ? "Local" : (state.provider ?? "Varial")
+                }
                 disconnect={disconnect}
               />
             ) : tab === "Portfolio" ? (
@@ -491,7 +495,12 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
       {(error || busy || toast) && (
         <div role="status" className={"notice " + (error ? "error" : "")}>
           {busy && <RefreshCw className="animate-spin" size={15} />}{" "}
-          {error || busy || toast}
+          {vault.prompt
+            ? "Waiting for wallet approval"
+            : error || busy || toast}
+          {vault.prompt && (
+            <button onClick={() => vault.prompt?.abort()}>Cancel</button>
+          )}
           {!busy && (
             <button
               onClick={() => {

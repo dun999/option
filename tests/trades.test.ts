@@ -38,7 +38,7 @@ const START = 1000;
 
 // A trader with a funded vault, driving the same steps as the browser.
 async function trader(venue: ReturnType<typeof createSimulation>) {
-  let state: State = (await create(random(), true)).v;
+  let state: State = (await create(random(), "Local")).v;
   const note = newNote(units(START));
   state.notes.push(note);
   venue.deposit(note);

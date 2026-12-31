@@ -82,7 +82,7 @@ const KEEP_XLM = BigInt(units(5));
 
 export function VaultView({
   address,
-  local,
+  walletName,
   held,
   available,
   busy,
@@ -94,7 +94,7 @@ export function VaultView({
   exportBackup,
 }: {
   address: string;
-  local: boolean;
+  walletName: string;
   held: Balances;
   available: bigint;
   busy: string;
@@ -228,7 +228,7 @@ export function VaultView({
       </section>
       <section className="box wide">
         <div className="title">
-          <h2>{local ? "Local wallet" : "Varial wallet"}</h2>
+          <h2>{walletName} wallet</h2>
           <button className="textlink" disabled={!!busy} onClick={disconnect}>
             Lock vault
           </button>
