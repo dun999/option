@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Harbor",
+    "port": 3148,
+    "spread": 0.06,
+    "riskAversion": 0.15,
+    "maxCap": 1000,
+    "maxDays": 14,
+    "maxLossPerMarket": 3000
+  },
+  {
+    "name": "Meridian",
+    "port": 3149,
+    "spread": 0.1,
+    "riskAversion": 0.06,
+    "maxCap": 2000,
+    "maxDays": 32,
+    "maxLossPerMarket": 5000
+  }
+]

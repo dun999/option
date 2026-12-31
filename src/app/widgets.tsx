@@ -19,7 +19,7 @@ import { Price, Payoff, money } from "./charts";
 import { Segmented } from "./segmented";
 import type { Data } from "../market-data";
 import type { DealerStatus } from "../vault/dealer-client";
-import { tickers, fmt } from "../protocol";
+import { tickers, fmt, type Side } from "../protocol";
 import {
   allowed,
   DURATIONS,
@@ -49,22 +49,26 @@ export function Discover({
 }: {
   data: Data;
   time: number;
-  fresh: boolean;
+  fresh: boolean | undefined;
   select: (i: number) => void;
   preview?: { launch: () => void; choose: (i: number) => void };
 }) {
   const [filter, setFilter] = useState("All"),
     [query, setQuery] = useState("");
   const [sort, setSort] = useState("Featured");
-  const rows = tickers
-    .map((sym, i) => {
-      const series = data.series[sym] || [],
-        t = series.at(-1)?.[0] || 0;
+  // Some listed markets have no price on this network. Nobody can trade them.
+  const priced = tickers.flatMap((sym, i) =>
+    data.series[sym]?.length ? [{ sym, i }] : [],
+  );
+  const rows = priced
+    .map(({ sym, i }) => {
+      const series = data.series[sym],
+        t = series.at(-1)![0];
       const a = series.filter((v) => v[0] >= t - 86400000).map((v) => v[1]);
-      const last = a.at(-1) || 0,
+      const last = a.at(-1)!,
         lo = Math.min(...a),
         hi = Math.max(...a);
-      const ready = fresh && allowed(data, i, time);
+      const ready = !!fresh && allowed(data, i, time);
       const name = names[i].replaceAll("_", " ");
       return {
         sym,
@@ -75,7 +79,7 @@ export function Discover({
         hi,
         ready,
         a,
-        change: last ? (last / a[0] - 1) * 100 : 0,
+        change: (last / a[0] - 1) * 100,
         category: i < 16 ? "Crypto" : i < 24 ? "Forex" : "Commodities",
       };
     })
@@ -100,6 +104,12 @@ export function Discover({
     );
   const update = data.series.BTC?.at(-1)?.[0];
   const live = fresh && allowed(data, 0, time);
+  const status = live
+    ? "Updated " + new Date(update!).toISOString().slice(11, 16) + " UTC"
+    : fresh === undefined
+      ? "Reading live prices…"
+      : "Live prices are unavailable. Trading is paused.";
+  const count = priced.length ? `${priced.length} markets · ` : "";
   return (
     <div className={preview ? "directory preview" : "screen directory"}>
       {preview ? (
@@ -107,17 +117,9 @@ export function Discover({
           <div>
             <h2>Options markets</h2>
             <p className="feed">
-              {tickers.length} listed ·{" "}
-              {live ? (
-                <>
-                  Reflector prices in USD{" "}
-                  <span className="freshStamp">
-                    Updated {new Date(update!).toISOString().slice(11, 16)} UTC
-                  </span>
-                </>
-              ) : (
-                "Historical prices · Waiting for a fresh feed"
-              )}
+              {count}
+              {live && "Reflector prices in USD "}
+              <span className="freshStamp">{status}</span>
             </p>
           </div>
           <button className="secondary" onClick={preview.launch}>
@@ -130,12 +132,9 @@ export function Discover({
           <h1>Markets</h1>
           <p className="feed">
             <em className={live ? "live" : ""} />
-            {tickers.length} listed ·{" "}
-            {live
-              ? "Reflector · " +
-                new Date(update!).toISOString().slice(11, 16) +
-                " UTC"
-              : "Historical prices · Waiting for a fresh feed"}
+            {count}
+            {live && "Reflector · "}
+            {status}
           </p>
         </div>
       )}
@@ -145,7 +144,7 @@ export function Discover({
           <input
             type="search"
             aria-label="Search markets"
-            placeholder={`Search ${tickers.length} markets`}
+            placeholder="Search markets"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -192,7 +191,11 @@ export function Discover({
           <span>Last 24h</span>
           <span>{preview ? "Payoff" : "Options"}</span>
         </div>
-        {rows.length === 0 && (
+        {!priced.length &&
+          Array.from({ length: 6 }, (_, n) => (
+            <div className="listing placeholder" key={n} aria-hidden="true" />
+          ))}
+        {priced.length > 0 && rows.length === 0 && (
           <div className="empty">
             <h2>No matching markets</h2>
             <button
@@ -221,10 +224,7 @@ export function Discover({
               <div key={sym}>
                 <button
                   className="listing"
-                  disabled={!last}
-                  aria-label={
-                    preview && last ? "Preview " + sym + "/USD" : undefined
-                  }
+                  aria-label={preview ? "Preview " + sym + "/USD" : undefined}
                   onClick={() => (preview ? preview.choose(i) : select(i))}
                 >
                   <span className="assetName">
@@ -236,14 +236,14 @@ export function Discover({
                     </span>
                   </span>
                   <span className="last">
-                    {last ? "$" + money(last) : "—"}
+                    ${money(last)}
                     <small style={{ color }}>{delta}</small>
                   </span>
                   <span style={{ color }}>{delta}</span>
                   <span className="range">
-                    <span>{last ? "$" + money(lo) : "—"}</span>
+                    <span>${money(lo)}</span>
                     <span className="meter" aria-hidden="true">
-                      {last > 0 && hi > lo && (
+                      {hi > lo && (
                         <i
                           style={{
                             left: (100 * (last - lo)) / (hi - lo) + "%",
@@ -251,7 +251,7 @@ export function Discover({
                         />
                       )}
                     </span>
-                    <span>{last ? "$" + money(hi) : "—"}</span>
+                    <span>${money(hi)}</span>
                   </span>
                   <svg viewBox="0 0 113 34" className="trend" style={{ color }}>
                     {chart.length > 1 && (
@@ -279,21 +279,14 @@ export function Discover({
                   </svg>
                   <span className="go">
                     <span>
-                      {!last
-                        ? "No feed"
-                        : preview
-                          ? "Preview"
-                          : ready
-                            ? "Trade"
-                            : "View"}
+                      {preview ? "Preview" : ready ? "Trade" : "View"}
                     </span>
-                    {last > 0 && <ArrowUpRight size={16} />}
+                    <ArrowUpRight size={16} />
                   </span>
                 </button>
                 {!preview &&
                   i === 2 &&
                   data.amm &&
-                  last > 0 &&
                   data.amm.time > time - 3600000 && (
                     <details className="amm">
                       <summary>
@@ -314,23 +307,23 @@ export function Discover({
       </div>
       {preview && !query.trim() && rows.length > 6 && (
         <button className="moreMarkets" onClick={preview.launch}>
-          View all {tickers.length} markets <ArrowUpRight size={15} />
+          View all {priced.length} markets <ArrowUpRight size={15} />
         </button>
       )}
     </div>
   );
 }
-// Exposure per dollar of premium, without false precision for short trades.
-function multiple(exposure: number, premium: number) {
-  if (!(premium > 0)) return 0;
-  const ratio = exposure / premium;
+// Exposure per dollar at risk, without false precision for short trades.
+function multiple(exposure: number, stake: number) {
+  if (!(stake > 0)) return 0;
+  const ratio = exposure / stake;
   return ratio < 100 ? +ratio.toFixed(2) : Math.round(ratio);
 }
 
-export type Partner = "dealer" | "peer";
+export type Partner = "dealers" | "peer";
 export function Trade({
   data,
-  dealer,
+  dealers,
   partner,
   setPartner,
   ticket,
@@ -343,7 +336,7 @@ export function Trade({
   fresh,
 }: {
   data: Data;
-  dealer: DealerStatus | undefined;
+  dealers: DealerStatus[];
   partner: Partner;
   setPartner: (partner: Partner) => void;
   ticket: Ticket;
@@ -355,12 +348,14 @@ export function Trade({
   busy: string;
   fresh: boolean | undefined;
 }) {
-  const { i, put, term, strike, premium, cap } = ticket;
+  const { i, side, put, term, strike, premium, cap } = ticket;
+  const selling = side === 1;
   const [period, setPeriod] = useState(24);
   const pts = data.series[tickers[i]] || [],
     prices = pts.slice(-period * 12 - 1).map((x) => x[1]);
   const spot = prices.at(-1) || 0,
-    change = (spot / prices[0] - 1) * 100;
+    change = spot ? (spot / prices[0] - 1) * 100 : 0;
+  const shown = (value: number) => (spot ? "$" + money(value) : "—");
   const { quantity, expiry, exposure } = ticketValues(
     ticket,
     spot,
@@ -369,12 +364,17 @@ export function Trade({
   );
   const qty = fmt(quantity);
   const live = fresh && allowed(data, i, time),
-    inc = 10 ** (Math.floor(Math.log10(spot)) - 2);
+    inc = 10 ** (Math.floor(Math.log10(spot || 1)) - 2);
   const changeStrike = (n: number) =>
     update({ strike: String(+(+strike + inc * n).toFixed(6)) });
-  const withDealer = partner === "dealer" && !!dealer;
-  const tooLong = (hours: number) => withDealer && hours > dealer.maxDays * 24;
-  const overLimit = withDealer && (tooLong(term) || +cap > dealer.maxCap);
+  const withDealers = partner === "dealers" && dealers.length > 0;
+  // At least one dealer has to be able to answer.
+  const quotable = (hours: number, payout: number) =>
+    dealers.some(
+      ({ maxDays, maxCap }) => hours <= maxDays * 24 && payout <= maxCap,
+    );
+  const tooLong = (hours: number) => withDealers && !quotable(hours, 0);
+  const overLimit = withDealers && !quotable(term, +cap);
   const valid =
     [strike, exposure, premium, cap].every(
       (x) => Number(x) >= 0.000001 && Number(x) < 1e9,
@@ -392,16 +392,16 @@ export function Trade({
     if (!live) return "Market paused";
     if (!valid) return "Check trade terms";
     if (respond) return "Send private offer";
-    return withDealer ? "Get a firm quote" : "Request private quote";
+    return withDealers ? "Get firm quotes" : "Request private quote";
   }
   function note() {
     if (overLimit)
-      return `The dealer quotes up to $${dealer.maxCap} and ${dealer.maxDays} days.`;
+      return `Dealers cover up to $${Math.max(...dealers.map((d) => d.maxCap))} for this long.`;
     if (!valid) return "Cap must exceed premium and fit the payoff range.";
-    if (respond)
-      return `Seller collateral · $${money(+cap)} · ${qty} ${tickers[i]}`;
-    return withDealer
-      ? "The dealer sees these terms. The public ledger does not."
+    if (selling)
+      return `You lock $${money(+cap)} until expiry · ${qty} ${tickers[i]}`;
+    return withDealers
+      ? "The dealers see these terms. The public ledger does not."
       : "Fully collateralized · No liquidations";
   }
   function field(k: "premium" | "cap" | "strike" | "exposure", label: string) {
@@ -451,8 +451,8 @@ export function Trade({
               </button>
             </div>
           ) : k === "exposure" ? (
-            <b title="Exposure divided by premium. Not a guaranteed return.">
-              {multiple(+exposure, +premium)}×
+            <b title="Exposure divided by what you put in. Not a guaranteed return.">
+              {multiple(+exposure, selling ? +cap : +premium)}×
             </b>
           ) : (
             <small>USD</small>
@@ -475,17 +475,19 @@ export function Trade({
               <ChevronDown size={18} />
             </button>
             <div className="quoteprice">
-              <strong>${money(spot)}</strong>
+              <strong>{shown(spot)}</strong>
               <span className={change < 0 ? "negative" : "positive"}>
                 {change < 0 ? <ArrowDownRight /> : <ArrowUpRight />}
                 {Math.abs(change).toFixed(2)}%
               </span>
             </div>
             <div className="high">
-              <small>{period}h High</small>${money(Math.max(...prices))}
+              <small>{period}h High</small>
+              {shown(Math.max(...prices))}
             </div>
             <div className="high">
-              <small>{period}h Low</small>${money(Math.min(...prices))}
+              <small>{period}h Low</small>
+              {shown(Math.min(...prices))}
             </div>
           </div>
           <Price points={pts} period={period} setPeriod={setPeriod} />
@@ -508,7 +510,7 @@ export function Trade({
         </section>
         <section className="payoff">
           <div className="title">
-            <h2>{respond ? "Buyer payoff at expiry" : "Payoff at expiry"}</h2>
+            <h2>Your payoff at expiry</h2>
             <div className="legend">
               <span>
                 <em className="live" />
@@ -526,6 +528,7 @@ export function Trade({
             premium={+premium}
             cap={+cap}
             put={put}
+            side={side}
           />
         </section>
       </div>
@@ -552,6 +555,15 @@ export function Trade({
             { value: true, label: "Put", icon: <TrendingDown />, tone: "bear" },
           ]}
         />
+        <Segmented<Side>
+          label="Buy or sell"
+          value={side}
+          onChange={(side) => update({ side })}
+          options={[
+            { value: 0, label: "Buy", disabled: respond && selling },
+            { value: 1, label: "Sell", disabled: respond && !selling },
+          ]}
+        />
         <div className="field">
           <div className="fieldLabel">
             Expiry
@@ -573,9 +585,11 @@ export function Trade({
         {field("strike", "Strike price")}
         {field("exposure", "Exposure")}
         <div className="duo">
-          {withDealer ? (
+          {withDealers ? (
             <div className="field">
-              <label htmlFor="premium">Est. premium</label>
+              <label htmlFor="premium">
+                {selling ? "Est. income" : "Est. premium"}
+              </label>
               <div className="inputBox estimate">
                 <span>$</span>
                 <output id="premium">{money(+premium)}</output>
@@ -591,14 +605,22 @@ export function Trade({
           <div className="field">
             <div className="fieldLabel">
               Trade with
-              {!dealer && <span>Dealer offline</span>}
+              <span>
+                {dealers.length
+                  ? dealers.map(({ name }) => name).join(" · ")
+                  : "Dealers offline"}
+              </span>
             </div>
             <Segmented<Partner>
               label="Trade with"
-              value={withDealer ? "dealer" : "peer"}
+              value={withDealers ? "dealers" : "peer"}
               onChange={setPartner}
               options={[
-                { value: "dealer", label: "Option dealer", disabled: !dealer },
+                {
+                  value: "dealers",
+                  label: "Dealers",
+                  disabled: !dealers.length,
+                },
                 { value: "peer", label: "Someone I know" },
               ]}
             />
@@ -611,13 +633,13 @@ export function Trade({
           <p>
             Max profit{" "}
             <strong className="green">
-              {valid ? "+$" + money(respond ? +premium : +cap - +premium) : "—"}
+              {valid ? "+$" + money(selling ? +premium : +cap - +premium) : "—"}
             </strong>
           </p>
           <p>
             Max loss{" "}
             <strong className="red">
-              −${money(respond ? +cap - +premium : +premium)}
+              −${money(selling ? +cap - +premium : +premium)}
             </strong>
           </p>
           <p>

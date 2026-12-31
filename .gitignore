@@ -9,3 +9,6 @@ contracts/target
 # Local vault exports and plaintext disclosure receipts
 *.option
 receipt.json
+
+# Every step of the key ceremony. The final keys are in public/zk.
+ceremony/*.zkey*

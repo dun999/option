@@ -1,9 +1,13 @@
+import type { Volatility } from "./pricing";
 import { isRecord } from "./validation";
+
 export type PricePoint = [timeMs: number, priceUsd: number];
 export type PoolQuote = { price: number; liquidity: number; time: number };
 
 export type Data = {
   series: Record<string, PricePoint[]>;
+  // Annual volatility by market. A market without it gets no quotes.
+  volatility?: Record<string, Volatility>;
   amm?: PoolQuote;
 };
 
@@ -20,6 +24,9 @@ export function isPoolQuote(value: unknown): value is PoolQuote {
     Number.isSafeInteger(value.time)
   );
 }
+
+const isVolatility = (value: unknown): value is Volatility =>
+  isRecord(value) && positive(value.recent) && positive(value.typical);
 
 // The chart and quote checks use the last observations, in chronological order.
 function isPriceSeries(value: unknown): value is PricePoint[] {
@@ -41,6 +48,9 @@ export function isMarketData(value: unknown): value is Data {
     isRecord(value.series) &&
     Object.hasOwn(value.series, "BTC") &&
     Object.values(value.series).every(isPriceSeries) &&
-    (value.amm === undefined || isPoolQuote(value.amm))
+    (value.amm === undefined || isPoolQuote(value.amm)) &&
+    (value.volatility === undefined ||
+      (isRecord(value.volatility) &&
+        Object.values(value.volatility).every(isVolatility)))
   );
 }

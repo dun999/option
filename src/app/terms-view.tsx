@@ -1,4 +1,4 @@
-import { fmt, parseTrade, tickers, type Terms } from "../protocol";
+import { fmt, parseTrade, tickers, type Side, type Terms } from "../protocol";
 import { money, Payoff } from "./charts";
 import { Coin } from "./widgets";
 
@@ -20,9 +20,11 @@ export function summary(terms: Terms) {
 }
 export function TermsView({
   terms,
+  side = 0,
   graph = false,
 }: {
   terms: Terms;
+  side?: Side;
   graph?: boolean;
 }) {
   const { market, put, strike, quantity, premium, cap, expiry } =
@@ -46,6 +48,7 @@ export function TermsView({
           premium={fmt(premium)}
           cap={fmt(cap)}
           put={put}
+          side={side}
         />
       )}
     </div>

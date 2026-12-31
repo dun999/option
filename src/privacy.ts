@@ -1,24 +1,24 @@
-import { isRecord } from "./validation";
+import { contractId as id } from "./network";
 import {
-  isFundingProof,
-  random,
   key,
   matchesFunding,
-  isTerms,
   now,
-  parseTrade,
+  other,
+  random,
+  type Side,
   type Terms,
 } from "./protocol";
+import { findOpen, isFairBid } from "./vault/bids";
 import {
+  isReply,
+  isRequest,
   isVault,
-  type State,
+  type Reply,
+  type Request,
   type Session,
-  type Offer,
-  type RequestData,
+  type State,
 } from "./vault/model";
-import deployment from "./deployment.json";
 
-const { id } = deployment;
 const prefix = "option-" + id;
 const utf = new TextEncoder();
 
@@ -118,10 +118,18 @@ async function shared(priv: CryptoKey, pub: JsonWebKey) {
     ["encrypt", "decrypt"],
   );
 }
-// Requests use a bearer invitation. Responses can only be opened by the requester's key.
 
-export async function request(state: State, draft: Terms) {
+// Requests use a bearer invitation: anyone with the code can read it. Only the
+// vault that asked can open the replies.
+const REQUEST_LIFETIME_SECONDS = 86_400;
+export async function request(
+  state: State,
+  kind: Request["kind"],
+  side: Side,
+  draft: Terms,
+) {
   const secret = random();
+  const id = key(secret);
   const pair = await crypto.subtle.generateKey(curve, true, ["deriveKey"]);
   const publicKey = await crypto.subtle.exportKey("jwk", pair.publicKey);
   const privateKey = await crypto.subtle.exportKey("jwk", pair.privateKey);
@@ -129,95 +137,101 @@ export async function request(state: State, draft: Terms) {
     "encrypt",
     "decrypt",
   ]);
-  const owner = key(secret);
   const terms = { ...draft, t: [...draft.t] };
-  terms.t[6] = owner;
+  if (kind === "open") terms.t[6 + side] = id;
+  const message: Request = { kind, id, side, terms, publicKey };
   const code = [
     "req",
     encode(await crypto.subtle.exportKey("raw", invitationKey)),
-    await lock(invitationKey, { terms, publicKey }),
+    await lock(invitationKey, message),
   ].join(".");
-  const requests = { ...state.requests, [owner]: { secret, privateKey } };
+  const created = now();
+  const recent = Object.entries(state.requests).filter(
+    ([, entry]) => entry.created + REQUEST_LIFETIME_SECONDS > created,
+  );
+  const requests = {
+    ...Object.fromEntries(recent),
+    [id]: { secret, privateKey, created },
+  };
   return { code, state: { ...state, requests } };
 }
 
-export async function offer(req: RequestData, data: Offer) {
+export async function reply({ id, publicKey }: Request, message: Reply) {
   const pair = await crypto.subtle.generateKey(curve, true, ["deriveKey"]);
-  const k = await shared(pair.privateKey, req.publicKey);
-  return (
-    "offer." +
-    req.terms.t[6] +
-    "." +
-    encode(await crypto.subtle.exportKey("raw", pair.publicKey)) +
-    "." +
-    (await lock(k, data))
-  );
+  const k = await shared(pair.privateKey, publicKey);
+  return [
+    "offer",
+    id,
+    encode(await crypto.subtle.exportKey("raw", pair.publicKey)),
+    await lock(k, message),
+  ].join(".");
 }
 
-function checkTerms(value: unknown): asserts value is Terms {
+const UNEXPECTED = "This code does not match your request.";
+const MAX_TERM_SECONDS = 33 * 86_400;
+
+async function readRequest(encoded: string, sealed: string) {
+  const invitationKey = await crypto.subtle.importKey(
+    "raw",
+    decode(encoded),
+    aes,
+    false,
+    ["decrypt"],
+  );
+  const message = await unlock(invitationKey, sealed);
+  if (!isRequest(message)) throw Error(UNEXPECTED);
+  const { kind, terms } = message;
   const time = now();
   if (
-    !isTerms(value) ||
-    value.deadline <= time ||
-    value.expiry - time > 33 * 86400
+    terms.expiry <= time ||
+    terms.expiry - time > MAX_TERM_SECONDS ||
+    (kind === "open" && terms.deadline <= time)
   )
-    throw Error("Expired or invalid quote");
+    throw Error("This request has expired.");
+  return message;
 }
 
-export async function unpack(
+async function readReply(
   state: State,
-  code: string,
-): Promise<{ req: RequestData } | { offer: Offer }> {
-  const parts = code.trim().split(".");
-  const [kind, ownerOrKey, payload, iv, cipher] = parts;
-  if (kind === "req" && parts.length === 4) {
-    const invitationKey = await crypto.subtle.importKey(
-      "raw",
-      decode(ownerOrKey),
-      aes,
-      false,
-      ["decrypt"],
-    );
-    const data = await unlock(invitationKey, payload + "." + iv);
-    if (!isRecord(data) || !isRecord(data.publicKey))
-      throw Error("Unexpected quote");
-    checkTerms(data.terms);
-    return { req: { terms: data.terms, publicKey: data.publicKey } };
-  }
-
-  if (
-    kind !== "offer" ||
-    parts.length !== 5 ||
-    !Object.hasOwn(state.requests, ownerOrKey)
-  )
-    throw Error("Use a request or a reply addressed to this vault");
-  const privateKey = await crypto.subtle.importKey(
-    "jwk",
-    state.requests[ownerOrKey].privateKey,
-    curve,
-    false,
-    ["deriveKey"],
-  );
-  const publicKey = await crypto.subtle.importKey(
-    "raw",
-    decode(payload),
-    curve,
-    true,
-    [],
-  );
+  id: string,
+  encoded: string,
+  sealed: string,
+) {
+  if (!Object.hasOwn(state.requests, id))
+    throw Error("Use a request, or a reply to a request from this vault.");
+  const { privateKey } = state.requests[id];
   const responseKey = await shared(
-    privateKey,
-    await crypto.subtle.exportKey("jwk", publicKey),
+    await crypto.subtle.importKey("jwk", privateKey, curve, false, [
+      "deriveKey",
+    ]),
+    await crypto.subtle.exportKey(
+      "jwk",
+      await crypto.subtle.importKey("raw", decode(encoded), curve, true, []),
+    ),
   );
-  const data = await unlock(responseKey, iv + "." + cipher);
-  if (!isRecord(data) || !isFundingProof(data.proof))
-    throw Error("Unexpected quote");
-  checkTerms(data.terms);
-  const { terms, proof } = data;
-  if (
-    parseTrade(terms).buyerKey !== ownerOrKey ||
-    !matchesFunding(proof, terms, 1)
-  )
-    throw Error("Unexpected quote");
-  return { offer: { terms, proof } };
+  const message = await unlock(responseKey, sealed);
+  if (!isReply(message)) throw Error(UNEXPECTED);
+  const { kind, terms, side, proof } = message;
+  if (kind === "open") {
+    if (terms.deadline <= now()) throw Error("This offer has expired.");
+    if (terms.t[6 + side] !== id || !matchesFunding(proof, terms, other(side)))
+      throw Error(UNEXPECTED);
+  } else if (!findOpen(state, terms, side) || !(await isFairBid(id, message)))
+    throw Error("This bid has expired or is for another position.");
+  return message;
+}
+
+export type Message = { request: Request } | { id: string; reply: Reply };
+export async function unpack(state: State, code: string): Promise<Message> {
+  const [kind, ...parts] = code.trim().split(".");
+  if (kind === "req" && parts.length === 3)
+    return { request: await readRequest(parts[0], parts[1] + "." + parts[2]) };
+  if (kind === "offer" && parts.length === 4) {
+    const [id, encoded, iv, cipher] = parts;
+    return {
+      id,
+      reply: await readReply(state, id, encoded, iv + "." + cipher),
+    };
+  }
+  throw Error("Paste the whole request or reply code.");
 }

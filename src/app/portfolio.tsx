@@ -1,34 +1,47 @@
 import { useState } from "react";
-import { Eye, Inbox, ExternalLink } from "lucide-react";
-import { fmt, outcome, parseTrade, tradeId } from "../protocol";
-import deployment from "../deployment.json";
+import { ExternalLink, Eye, Inbox } from "lucide-react";
+import type { Data } from "../market-data";
+import { contractId, transactionLink } from "../network";
+import { fmt, stake, STATUS, tradeId } from "../protocol";
+import { positionValue } from "../ticket";
 import type { Deal } from "../vault/model";
 import { LiveChainView } from "./chain-view";
-import { countdown, TermsView } from "./terms-view";
 import { money } from "./charts";
 import { download } from "./download";
+import { countdown, TermsView } from "./terms-view";
 
 function remaining(seconds: number) {
+  if (seconds >= 2 * 86_400) return Math.ceil(seconds / 86_400) + "d remaining";
+  if (seconds >= 7200) return Math.ceil(seconds / 3600) + "h remaining";
   if (seconds >= 600) return Math.ceil(seconds / 60) + "m remaining";
   return countdown(Math.ceil(seconds)) + " remaining";
 }
 
-function statusLabel({ status, price, terms }: Deal, seconds: number) {
-  if (status === 2) return price === "0" ? "Refunded" : "Settled";
-  if (status === 0)
-    return terms.deadline > seconds ? "Awaiting confirmation" : "Expired offer";
-  if (terms.expiry <= seconds) return "Ready to settle";
-  return remaining(terms.expiry - seconds);
+function statusLabel({ status, price, terms, until }: Deal, seconds: number) {
+  switch (status) {
+    case STATUS.settled:
+      return price === "0" ? "Refunded" : "Settled";
+    case STATUS.closed:
+      return "Closed early";
+    case STATUS.transferred:
+      return "Sold";
+    case STATUS.unknown:
+      return until > seconds ? "Awaiting confirmation" : "Expired offer";
+    case STATUS.open:
+      return terms.expiry <= seconds
+        ? "Ready to settle"
+        : remaining(terms.expiry - seconds);
+  }
 }
 
-// The seller's stake is the part of the cap the premium did not cover.
-function result({ terms, side, price }: Deal) {
-  const { premium, cap } = parseTrade(terms);
+const signed = (value: number, digits: number) =>
+  (value < 0 ? "−" : "+") + "$" + money(Math.abs(value), digits);
+
+function result({ terms, side, price, received = "0" }: Deal) {
   if (price === "0")
     return "No price was recorded, so both payments were returned.";
-  const received = fmt(outcome(terms, price!, side));
-  const net = received - fmt(side ? cap : premium);
-  return `You received $${money(received, 6)} · Net ${net < 0 ? "−" : "+"}$${money(Math.abs(net), 6)}`;
+  const net = fmt(received) - fmt(stake(terms, side));
+  return `You received $${money(fmt(received), 6)} · Net ${signed(net, 6)}`;
 }
 
 function exportReceipt({ terms, price }: Deal) {
@@ -38,35 +51,37 @@ function exportReceipt({ terms, price }: Deal) {
     )
   )
     return;
-  const receipt = {
-    id: tradeId(terms),
-    terms,
-    price,
-    contract: deployment.id,
-  };
+  const receipt = { id: tradeId(terms), terms, price, contract: contractId };
   download(JSON.stringify(receipt, null, 2), "receipt.json");
 }
 
 type Actions = {
+  data: Data;
   time: number;
   busy: string;
   retryOpen: (deal: Deal) => void;
+  sell: (deal: Deal) => void;
   finish: (deal: Deal) => void;
   openVault: () => void;
 };
 
 function Position({
   deal,
+  data,
   time,
   busy,
   retryOpen,
+  sell,
   finish,
   openVault,
 }: Actions & { deal: Deal }) {
   const [inspecting, setInspecting] = useState(false);
-  const { status, terms, side, hash, retry } = deal;
+  const { status, terms, side, hash, opening, until } = deal;
   const seconds = time / 1000;
-  const expired = status === 1 && terms.expiry <= seconds;
+  const open = status === STATUS.open;
+  const expired = open && terms.expiry <= seconds;
+  const worth =
+    open && !expired ? positionValue(terms, side, data, time) : undefined;
   return (
     <section
       className={inspecting ? "box position inspecting" : "box position"}
@@ -77,7 +92,13 @@ function Position({
           <b className="green">{statusLabel(deal, seconds)}</b>
         </div>
         <TermsView terms={terms} />
-        {deal.price && <p>{result(deal)}</p>}
+        {worth !== undefined && (
+          <p>
+            Worth about ${money(worth, 2)} now ·{" "}
+            {signed(worth - fmt(stake(terms, side)), 2)}
+          </p>
+        )}
+        {deal.received !== undefined && <p>{result(deal)}</p>}
         {expired && (
           <p>
             Either trader can settle once the oracle publishes. This page
@@ -85,13 +106,22 @@ function Position({
           </p>
         )}
         <div className="rowActions">
-          {status === 0 && retry && terms.deadline > seconds && (
+          {status === STATUS.unknown && opening && until > seconds && (
             <button
               className="secondary"
               disabled={!!busy}
               onClick={() => retryOpen(deal)}
             >
               Retry opening
+            </button>
+          )}
+          {open && !expired && (
+            <button
+              className="secondary"
+              disabled={!!busy}
+              onClick={() => sell(deal)}
+            >
+              Leave early
             </button>
           )}
           {expired && (
@@ -103,7 +133,7 @@ function Position({
               Settle privately
             </button>
           )}
-          {status === 2 && (
+          {deal.received !== undefined && (
             <button className="secondary" onClick={openVault}>
               Withdraw from vault
             </button>
@@ -123,7 +153,7 @@ function Position({
               className="secondary"
               target="_blank"
               rel="noreferrer"
-              href={"https://stellar.expert/explorer/testnet/tx/" + hash}
+              href={transactionLink(hash)}
             >
               Opening transaction <ExternalLink />
             </a>
@@ -156,7 +186,11 @@ export function Portfolio({
   return (
     <div className="columns">
       {deals.map((deal) => (
-        <Position key={tradeId(deal.terms)} deal={deal} {...actions} />
+        <Position
+          key={tradeId(deal.terms) + deal.side}
+          deal={deal}
+          {...actions}
+        />
       ))}
     </div>
   );

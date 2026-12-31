@@ -1,90 +1,122 @@
-import { calls, read } from "../chain";
 import {
   commitment,
   nf,
   now,
+  other,
   outcome,
   parseTrade,
   payoutSalt,
+  STATUS,
   tradeId,
+  withHolder,
   type Note,
 } from "../protocol";
-import type { Deal, State } from "./model";
+import type { NoteTree } from "../tree";
+import { ledger, type Ledger } from "./ledger";
+import { isOver, type Deal, type State } from "./model";
 
-export const ledger = {
-  status: (id: string) => read(calls.status(id)),
-  prices: (expiry: number) => read(calls.batch(expiry)),
-  unspent: (id: string, nullifier: string) => read(calls.note(id, nullifier)),
-};
-export type Ledger = typeof ledger;
-
+// Notes behind an offer somebody can still accept. Spending one elsewhere would
+// break the offer, and offering it twice would break one of the two.
 export function reservedInputs(deals: Deal[]) {
-  const timestamp = now();
+  const time = now();
   return new Set(
     deals
-      .filter((deal) => deal.status === 0 && deal.terms.deadline > timestamp)
-      .map((deal) => commitment(deal.input)),
+      .filter((deal) => deal.status === STATUS.unknown && deal.until > time)
+      .flatMap((deal) => deal.inputs.map(commitment)),
   );
+}
+
+// The other side can change hands any number of times, and each time the trade
+// gets a new ID. Follow it to where this position stands now.
+async function follow(deal: Deal, source: Ledger): Promise<Deal> {
+  let current = deal;
+  for (;;) {
+    const id = tradeId(current.terms);
+    const status = await source.status(id);
+    if (status !== STATUS.transferred) return { ...current, status };
+    const holder = await source.holder(id);
+    const terms = withHolder(current.terms, other(current.side), holder);
+    if ((await source.status(tradeId(terms))) === STATUS.unknown)
+      return { ...current, status };
+    // Consents to end the former trade say nothing about this one.
+    current = { ...current, terms, exits: [] };
+  }
+}
+
+// What a finished position paid. Its note is on the ledger, or this read came
+// from a server that is behind.
+function payout(
+  deal: Deal,
+  tree: NoteTree,
+  prices?: bigint[],
+): { note: Note; price?: string } {
+  const { terms, side, secret, status, exits } = deal;
+  if (status === STATUS.settled && prices) {
+    const price = String(prices[parseTrade(terms).market]);
+    const value = outcome(terms, price, side);
+    return { price, note: { secret, salt: payoutSalt(terms), value } };
+  }
+  const exit = exits.find(({ note }) => tree.has(commitment(note)));
+  if (!exit) throw Error("The ledger is still updating. Sync again.");
+  return { note: exit.note };
 }
 
 // Never publish half a sync. Build a new snapshot and commit it only after
-// every status, settlement price, and note read succeeded.
+// every status, settlement price and note was read.
 export async function syncVault(state: State, source: Ledger = ledger) {
-  const deals: Deal[] = [];
-  const notes = new Map(state.notes.map((note) => [commitment(note), note]));
-  const batches = new Map<number, bigint[]>();
-
-  for (const deal of state.deals) {
-    const { terms, side, change, secret } = deal;
-    const status = await source.status(tradeId(terms));
-    const next = { ...deal, status };
-    delete next.price;
-    if (status !== 0) notes.set(commitment(change), change);
-    if (status === 2) {
-      const { market, expiry } = parseTrade(terms);
-      let prices = batches.get(expiry);
-      if (!prices) {
-        prices = await source.prices(expiry);
-        batches.set(expiry, prices);
-      }
-      const price = String(prices[market]);
-      const payout = {
-        secret,
-        salt: payoutSalt(terms),
-        value: outcome(terms, price, side),
-      };
-      notes.set(commitment(payout), payout);
-      next.price = price;
-    }
-    deals.push(next);
-  }
-
-  // Keep the full note history for recovery, but only offer unspent,
-  // unreserved notes to the user. Bound concurrent RPCs for large backups.
-  const reserved = reservedInputs(deals);
-  const candidates = [...notes].filter(
-    ([id, note]) => note.value !== "0" && !reserved.has(id),
+  const deals = await inBatches(state.deals, (deal) =>
+    isOver(deal) ? deal : follow(deal, source),
   );
-  const available: Note[] = [];
-  const batchSize = 6;
-  for (let i = 0; i < candidates.length; i += batchSize) {
-    const batch = candidates.slice(i, i + batchSize);
-    const valid = await Promise.all(
-      batch.map(([id, note]) => source.unspent(id, nf(note))),
-    );
-    batch.forEach(([, note], index) => {
-      if (valid[index]) available.push(note);
-    });
-  }
-  return { state: { ...state, deals, notes: [...notes.values()] }, available };
+  const expiries = new Set(
+    deals
+      .filter((deal) => deal.status === STATUS.settled && !deal.received)
+      .map((deal) => deal.terms.expiry),
+  );
+  const batches = new Map(
+    await inBatches(
+      [...expiries],
+      async (expiry) => [expiry, await source.prices(expiry)] as const,
+    ),
+  );
+  // Read the notes last, so they include everything those trades created.
+  const { tree, nullifiers } = await source.notes();
+
+  const notes = new Map(state.notes.map((note) => [commitment(note), note]));
+  const add = (note: Note) => notes.set(commitment(note), note);
+  const finished = deals.map((deal) => {
+    if (deal.status !== STATUS.unknown) add(deal.change);
+    if (!isOver(deal) || deal.received !== undefined) return deal;
+    const { price, note } = payout(deal, tree, batches.get(deal.terms.expiry));
+    add(note);
+    return { ...deal, ...(price && { price }), received: note.value };
+  });
+
+  // Keep every note for recovery, but only offer ones that can be spent now.
+  const reserved = reservedInputs(finished);
+  const available = [...notes]
+    .filter(
+      ([id, note]) =>
+        note.value !== "0" &&
+        tree.has(id) &&
+        !reserved.has(id) &&
+        !nullifiers.has(nf(note)),
+    )
+    .map(([, note]) => note);
+  return {
+    state: { ...state, deals: finished, notes: [...notes.values()] },
+    available,
+    tree,
+    nullifiers,
+  };
 }
 
-export function coveringNote(available: Note[], minimum: string) {
-  let best: Note | undefined;
-  const target = BigInt(minimum);
-  for (const note of available) {
-    const amount = BigInt(note.value);
-    if (amount >= target && (!best || amount < BigInt(best.value))) best = note;
-  }
-  return best;
+// Large backups must not start hundreds of requests at once.
+async function inBatches<T, R>(items: T[], run: (item: T) => R | Promise<R>) {
+  const results: R[] = [];
+  const size = 6;
+  for (let start = 0; start < items.length; start += size)
+    results.push(
+      ...(await Promise.all(items.slice(start, start + size).map(run))),
+    );
+  return results;
 }

@@ -1,20 +1,12 @@
 import { useEffect, useState } from "react";
 import { Check, ExternalLink, EyeOff, TriangleAlert } from "lucide-react";
-import {
-  compareWithTerms,
-  readOpening,
-  type PublicLeg,
-  type PublicOpening,
-} from "../evidence";
+import { compareWithTerms, readOpening, type PublicOpening } from "../evidence";
 import { fmt, parseTrade, tickers, type Terms } from "../protocol";
+import { network, transactionLink } from "../network";
 import { money } from "./charts";
 import { utc } from "./terms-view";
 
 const abbreviate = (value: string) => value.slice(0, 6) + "…" + value.slice(-6);
-
-// A young vault repeats candidates, so count the distinct ones.
-const candidates = (leg: PublicLeg) =>
-  `1 of ${new Set(leg.candidates).size} possible notes`;
 
 // One trade from two sides: what its traders agreed, and what the submitted
 // transaction reveals to everyone else.
@@ -41,8 +33,7 @@ export function ChainView({
     ["Opened", utc(opening.closedAt)],
     ["Trade ID", abbreviate(opening.trade)],
     ["Sent by", abbreviate(opening.submitter)],
-    ["Buyer paid from", candidates(opening.buyer)],
-    ["Seller paid from", candidates(opening.seller)],
+    ["Paid from", "Any earlier note in the vault"],
     ["Proofs", `2 × ${opening.buyer.proofBytes} bytes`],
   ];
   const verified = committed && !exposed.length;
@@ -88,11 +79,44 @@ export function ChainView({
         className="textlink"
         target="_blank"
         rel="noreferrer"
-        href={"https://stellar.expert/explorer/testnet/tx/" + opening.hash}
+        href={transactionLink(opening.hash)}
       >
         Check the transaction <ExternalLink size={14} />
       </a>
     </div>
+  );
+}
+
+// The home page's disclosed trade. It shows a saved copy until Testnet answers,
+// and always says which of the two it compared.
+export function RecordedChainView({
+  terms,
+  saved,
+}: {
+  terms: Terms;
+  saved: PublicOpening;
+}) {
+  const [live, setLive] = useState<PublicOpening>();
+  useEffect(() => {
+    let active = true;
+    readOpening(saved.hash).then(
+      (result) => active && setLive(result),
+      () => {}, // The saved copy stays, labelled as one.
+    );
+    return () => {
+      active = false;
+    };
+  }, [saved.hash]);
+  return (
+    <>
+      <p>
+        We published this trade&apos;s terms so you can check it.{" "}
+        {live
+          ? `Your browser just read the transaction from ${network.name} and compared them.`
+          : "This compares them with a saved copy of the transaction."}
+      </p>
+      <ChainView terms={terms} opening={live ?? saved} />
+    </>
   );
 }
 
@@ -110,6 +134,6 @@ export function LiveChainView({ terms, hash }: { terms: Terms; hash: string }) {
     };
   }, [hash]);
   if (error) return <p className="red">{error}</p>;
-  if (!opening) return <p>Reading the transaction from Testnet…</p>;
+  if (!opening) return <p>Reading the transaction from {network.name}…</p>;
   return <ChainView terms={terms} opening={opening} />;
 }

@@ -1,10 +1,9 @@
 import { Search, Wallet, X } from "lucide-react";
-import { useState } from "react";
-import { fmt, tickers } from "../protocol";
+import { useState, type ReactNode } from "react";
 import type { Data } from "../market-data";
-import type { Offer } from "../vault/model";
+import { network } from "../network";
+import { tickers } from "../protocol";
 import type { Dialog } from "./use-navigation";
-import { countdown, TermsView } from "./terms-view";
 import { Coin } from "./widgets";
 import { money } from "./charts";
 
@@ -14,26 +13,22 @@ export function Dialogs({
   setModal,
   busy,
   data,
-  time,
   select,
-  offer,
-  accept,
   onLogin,
+  children,
 }: {
   modal: Dialog;
   setModal: (next: Dialog) => void;
   busy: string;
   data: Data;
-  time: number;
   select: (i: number) => void;
-  offer?: Offer;
-  accept: (reply: Offer) => void;
+  // The content of a dialog about one trade.
+  children?: ReactNode;
   onLogin: (kind: Login, pass: string, backup?: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [pass, setPass] = useState("");
   const [restored, setRestored] = useState("");
-  const firmFor = offer ? offer.terms.deadline - Math.floor(time / 1000) : 0;
   const authenticate = (kind: Login) =>
     onLogin(kind, pass, kind === "Restore" ? restored : undefined);
   return (
@@ -91,23 +86,8 @@ export function Dialogs({
               )}
             </div>
           </>
-        ) : modal === "Review offer" && offer ? (
-          <>
-            <TermsView terms={offer.terms} graph />
-            <p>
-              Check all terms before accepting. You can lose the full premium.{" "}
-              {firmFor > 0
-                ? `This price is firm for ${countdown(firmFor)}.`
-                : "This offer has expired. Request a new one."}
-            </p>
-            <button
-              disabled={!!busy || firmFor <= 0}
-              className="primary"
-              onClick={() => accept(offer)}
-            >
-              Accept and pay ${money(fmt(offer.terms.t[4]))}
-            </button>
-          </>
+        ) : children ? (
+          children
         ) : (
           <>
             <p>
@@ -171,11 +151,12 @@ export function Dialogs({
                   disabled={!!busy}
                   onClick={() => authenticate("Local")}
                 >
-                  Create local Testnet wallet
+                  Create local wallet
                 </button>
                 <small>
-                  Varial was formerly called Freighter. A local wallet is funded
-                  with test credits for you, which takes about 30 seconds.
+                  Varial was formerly called Freighter. A local wallet gets free{" "}
+                  {network.name} XLM, exchanges it for USDC and deposits $1,000,
+                  which takes about 30 seconds.
                 </small>
               </>
             )}

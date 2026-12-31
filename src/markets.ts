@@ -1,6 +1,9 @@
 import { Contract, scValToNative, type rpc } from "@stellar/stellar-sdk";
 import { isRecord } from "./validation";
 import { read, server } from "./chain";
+import { network } from "./network";
+import { measureVolatility, type Volatility } from "./pricing";
+import { volatilities } from "./volatility";
 import { type Data, isPoolQuote } from "./market-data";
 import {
   EXPIRY_INTERVAL_SECONDS,
@@ -12,14 +15,11 @@ import {
 
 export type { Data } from "./market-data";
 
-export const feeds = [
-  "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
-  "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W",
-] as const;
-type Feed = (typeof feeds)[number];
+export const feeds = [network.oracles.crypto, network.oracles.fiat];
+type Feed = string;
 type FeedEvent = Pick<rpc.Api.EventResponse, "topic" | "value">;
 
-const feedSymbols = {
+const feedSymbols: Record<Feed, Set<string>> = {
   [feeds[0]]: new Set(tickers.slice(0, FIAT_MARKET_START)),
   [feeds[1]]: new Set(tickers.slice(FIAT_MARKET_START)),
 };
@@ -151,13 +151,50 @@ async function poolComparison(): Promise<Data["amm"]> {
   return isPoolQuote(quote) ? quote : undefined;
 }
 
+// Outside sources cover most markets. Measure the rest from the oracle's own
+// last day.
+const STABLE = ["DAI", "USDC", "USDT", "ARS"];
+function completeVolatility(
+  series: Data["series"],
+  known: Record<string, Volatility>,
+) {
+  const result = { ...known };
+  for (const [ticker, points] of Object.entries(series))
+    if (!result[ticker] && (STABLE.includes(ticker) || points.length >= 100))
+      result[ticker] = measureVolatility(
+        tickers.indexOf(ticker),
+        points,
+        Infinity,
+      );
+  return result;
+}
+
+const VOLATILITY_TTL_MS = 600_000;
+let volatility: { value: Record<string, Volatility>; until: number } = {
+  value: {},
+  until: 0,
+};
+async function readVolatility() {
+  if (Date.now() < volatility.until) return volatility.value;
+  const value = await volatilities();
+  // Keep earlier values of a source that is down for the moment.
+  volatility = {
+    value: { ...volatility.value, ...value },
+    until:
+      Date.now() + (Object.keys(value).length ? VOLATILITY_TTL_MS : 30_000),
+  };
+  return volatility.value;
+}
+
 export async function markets(): Promise<Data> {
   const { sequence } = await retryRead(() => server.getLatestLedger());
-  const [crypto, fiat, amm] = await Promise.all([
+  const [crypto, fiat, amm, known] = await Promise.all([
     feedHistory(feeds[0], sequence),
     feedHistory(feeds[1], sequence).catch(() => ({})),
     poolComparison().catch(() => undefined),
+    readVolatility(),
   ]);
   if (!crypto.BTC?.length) throw Error("Missing BTC feed");
-  return { series: { ...crypto, ...fiat }, amm };
+  const series = { ...crypto, ...fiat };
+  return { series, amm, volatility: completeVolatility(series, known) };
 }

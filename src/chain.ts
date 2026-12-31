@@ -3,7 +3,6 @@ import {
   Address,
   Contract,
   Keypair,
-  Networks,
   SorobanDataBuilder,
   TransactionBuilder,
   nativeToScVal,
@@ -13,20 +12,23 @@ import {
 } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
 import { parseContractError } from "./contract-errors";
-import deployment from "./deployment.json";
+import { contractId, network } from "./network";
+import { isRecord } from "./validation";
 import {
   type Note,
   type Proof,
+  context,
+  isProof,
+  isTradeStatus,
   MARKET_COUNT,
+  PURPOSE,
   SIGNAL_COUNTS,
   key,
 } from "./protocol";
 
-export const server = new rpc.Server("https://soroban-testnet.stellar.org", {
-  timeout: 15_000,
-});
-export const networkPassphrase = Networks.TESTNET;
-export const contract = new Contract(deployment.id);
+export const server = new rpc.Server(network.rpc, { timeout: 15_000 });
+export const networkPassphrase = network.passphrase;
+export const contract = new Contract(contractId);
 
 const u256 = (value: string) => nativeToScVal(BigInt(value), { type: "u256" });
 const u64 = (value: string | number) =>
@@ -34,9 +36,13 @@ const u64 = (value: string | number) =>
 const u32 = (value: number) => nativeToScVal(value, { type: "u32" });
 const address = (value: string) => new Address(value).toScVal();
 
-function proofArgs({ p, s }: Proof, count: number) {
-  if (!/^[0-9a-f]{512}$/i.test(p) || s.length !== count)
-    throw Error("Invalid proof format");
+// A withdrawal proof names its recipient, as contracts/src/vault.rs expects.
+export const recipientContext = (recipient: string) =>
+  context(PURPOSE.withdrawal, new Uint8Array(address(recipient).toXDR()));
+
+function proofArgs(proof: Proof, circuit: keyof typeof SIGNAL_COUNTS) {
+  if (!isProof(proof, circuit)) throw Error("Invalid proof format");
+  const { p, s } = proof;
   return [
     xdr.ScVal.scvBytes(Buffer.from(p, "hex")),
     xdr.ScVal.scvVec(s.map(u256)),
@@ -64,22 +70,15 @@ function decodeVector(value: unknown): bigint[] {
 }
 
 export const calls = {
-  balance: (owner: string) =>
-    query(contract.call("balance", address(owner)), (value) => {
-      if (typeof value !== "bigint") throw Error("Invalid contract balance");
-      return value;
-    }),
-  recent: () => query(contract.call("recent"), decodeVector),
-  note: (id: string, nullifier: string) =>
-    query(contract.call("note", u256(id), u256(nullifier)), (value) => {
-      if (typeof value !== "boolean") throw Error("Invalid note status");
-      return value;
-    }),
   status: (id: string) =>
-    query(contract.call("status", u256(id)), (value): 0 | 1 | 2 => {
-      if (value !== 0 && value !== 1 && value !== 2)
-        throw Error("Invalid trade status");
+    query(contract.call("status", u256(id)), (value) => {
+      if (!isTradeStatus(value)) throw Error("Invalid trade status");
       return value;
+    }),
+  holder: (id: string) =>
+    query(contract.call("holder", u256(id)), (value) => {
+      if (typeof value !== "bigint") throw Error("Invalid trade holder");
+      return String(value);
     }),
   batch: (expiry: number) =>
     query(contract.call("batch", u64(expiry)), (value) => {
@@ -89,7 +88,6 @@ export const calls = {
       return prices;
     }),
 
-  faucet: (owner: string) => contract.call("faucet", address(owner)),
   deposit: (owner: string, note: Note) =>
     contract.call(
       "deposit",
@@ -98,44 +96,57 @@ export const calls = {
       u256(note.salt),
       u64(note.value),
     ),
+  spend: (to: string, proof: Proof) =>
+    contract.call("spend", address(to), ...proofArgs(proof, "spend")),
   open: (buyer: Proof, seller: Proof) =>
     contract.call(
       "open",
-      ...proofArgs(buyer, SIGNAL_COUNTS.fund),
-      ...proofArgs(seller, SIGNAL_COUNTS.fund),
+      ...proofArgs(buyer, "fund"),
+      ...proofArgs(seller, "fund"),
+    ),
+  close: (buyer: Proof, seller: Proof) =>
+    contract.call(
+      "close",
+      ...proofArgs(buyer, "close"),
+      ...proofArgs(seller, "close"),
+    ),
+  transfer: (handover: Proof, payment: Proof) =>
+    contract.call(
+      "transfer",
+      ...proofArgs(handover, "transfer"),
+      ...proofArgs(payment, "spend"),
     ),
   sample: (expiry: number, start: number, end: number) =>
     contract.call("sample", u64(expiry), u32(start), u32(end)),
   settle: (proof: Proof) =>
-    contract.call("settle", ...proofArgs(proof, SIGNAL_COUNTS.settle)),
-  withdraw: (to: string, proof: Proof) =>
-    contract.call(
-      "withdraw",
-      address(to),
-      ...proofArgs(proof, SIGNAL_COUNTS.exit),
-    ),
+    contract.call("settle", ...proofArgs(proof, "settle")),
 };
 
-export function tx(account: Account, operation: xdr.Operation) {
-  return new TransactionBuilder(account, { fee: "10000", networkPassphrase })
-    .addOperation(operation)
-    .setTimeout(120)
-    .build();
+export function tx(account: Account, ...operations: xdr.Operation[]) {
+  const builder = new TransactionBuilder(account, {
+    fee: "10000",
+    networkPassphrase,
+  });
+  for (const operation of operations) builder.addOperation(operation);
+  return builder.setTimeout(120).build();
 }
 
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-// A simulation changes nothing, so it is safe to repeat. The public RPC server
-// sometimes fails one, and the SDK then rejects with a plain object.
-async function simulate(transaction: Transaction) {
+// Reads and simulations change nothing, so they are safe to repeat. The public
+// RPC server sometimes fails one, and the SDK then rejects with a plain object.
+const simulate = (transaction: Transaction) =>
+  retry(() => server.simulateTransaction(transaction));
+
+export async function retry<T>(request: () => Promise<T>) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await server.simulateTransaction(transaction);
+      return await request();
     } catch (cause) {
       if (attempt === 2)
         throw Error(
-          "Stellar Testnet is not responding. Sync before you retry.",
+          `${network.name} is not responding. Sync before you retry.`,
           { cause },
         );
       await delay(500 * 2 ** attempt);
@@ -159,23 +170,154 @@ export async function read(request: Query<unknown> | xdr.Operation) {
   return "decode" in request ? request.decode(value) : value;
 }
 
-export const recentNotes = async () => (await read(calls.recent())).map(String);
+// The contract keeps its lists of notes and nullifiers in numbered pages. See
+// `PAGE` in contracts/src/tree.rs.
+const PAGE_SIZE = 64;
+const VALUE_BYTES = 36;
+type List = "Leaves" | "Nullifiers";
 
-// The contract's list of recent notes grows by 36 bytes a note until it holds
-// 32. Another trader's note can land after the simulation, so leave room for a
-// full list. Otherwise the transaction fails for writing more than it declared.
-const SPARE_WRITE_BYTES = 32 * 36;
-const SPARE_FEE = 5_000n;
+export const storageKey = (...parts: (string | number)[]) =>
+  xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: contract.address().toScAddress(),
+      key: xdr.ScVal.scvVec(
+        parts.map((part) =>
+          typeof part === "number" ? u32(part) : xdr.ScVal.scvSymbol(part),
+        ),
+      ),
+      durability: xdr.ContractDataDurability.persistent,
+    }),
+  );
+
+function pageNumber(key: xdr.LedgerKey) {
+  if (key.type !== "contractData") return;
+  const name: unknown = scValToNative(key.contractData.key);
+  if (!Array.isArray(name) || typeof name[1] !== "number") return;
+  const [list, page] = name;
+  if (list === "Leaves" || list === "Nullifiers")
+    return { list: list as List, page };
+  return undefined;
+}
+
+// A transaction declares its storage and its size before it runs. Somebody
+// else's trade can land in between and fill a page, so declare the next page
+// and room for a full one as well. Otherwise one of the two would fail.
+const SPARE_INSTRUCTIONS = 3_000_000;
+const SPARE_FEE = 200_000n;
 
 export function addSpareRoom(data: SorobanDataBuilder) {
+  const written = data.getReadWrite();
+  const known = new Set(written.map((key) => key.toXDR("base64")));
+  const next = written.flatMap((key) => {
+    const found = pageNumber(key);
+    return found ? [storageKey(found.list, found.page + 1)] : [];
+  });
+  const extra = next.filter((key) => !known.has(key.toXDR("base64")));
   const { resources, resourceFee } = data.build();
   return data
+    .appendFootprint([], extra)
     .setResources(
-      resources.instructions,
+      resources.instructions + SPARE_INSTRUCTIONS,
       resources.diskReadBytes,
-      resources.writeBytes + SPARE_WRITE_BYTES,
+      resources.writeBytes + extra.length * PAGE_SIZE * VALUE_BYTES,
     )
     .setResourceFee(resourceFee + SPARE_FEE);
+}
+
+// Every page in use, for keeping them from being archived.
+export async function notePages() {
+  const { entries } = await retry(() =>
+    server.getLedgerEntries(storageKey("Tree")),
+  );
+  const tree = entries[0]?.val;
+  if (tree?.type !== "contractData")
+    throw Error("The ledger has no vault at this address.");
+  const state = treeState(scValToNative(tree.contractData.val));
+  return (["Leaves", "Nullifiers"] as const).flatMap((list) =>
+    Array.from({ length: Math.ceil(state[list] / PAGE_SIZE) }, (_, page) =>
+      storageKey(list, page),
+    ),
+  );
+}
+
+type Counts = Record<List, number>;
+type TreeState = Counts & { root: string };
+
+function treeState(value: unknown): TreeState {
+  if (isRecord(value)) {
+    const { pairs, nullifiers, roots } = value;
+    const root: unknown = Array.isArray(roots) && roots.at(-1);
+    if (
+      typeof pairs === "number" &&
+      typeof nullifiers === "number" &&
+      typeof root === "bigint"
+    )
+      return {
+        Leaves: pairs * 2,
+        Nullifiers: nullifiers,
+        root: String(root),
+      };
+  }
+  throw Error("Invalid tree state");
+}
+
+// Download every note and every spent note's nullifier, and never single
+// entries, so that the server can't tell which notes this wallet holds. Entries
+// never change, so continue after the ones the caller already has.
+const PAGES_PER_REQUEST = 90;
+const CATCH_UP_ATTEMPTS = 5;
+export type Notes = Record<List, string[]> & { root: string };
+export async function download(known: Counts, wait = delay): Promise<Notes> {
+  const found: Record<List, string[]> = { Leaves: [], Nullifiers: [] };
+  let behind = 0;
+  for (;;) {
+    // One request reads all of its entries from the same ledger.
+    const have = (list: List) => known[list] + found[list].length;
+    const lists = (["Leaves", "Nullifiers"] as const).map((list) => ({
+      list,
+      first: Math.floor(have(list) / PAGE_SIZE),
+    }));
+    const keys = lists.flatMap(({ list, first }) =>
+      Array.from({ length: PAGES_PER_REQUEST }, (_, i) =>
+        storageKey(list, first + i),
+      ),
+    );
+    const result = await retry(() =>
+      server.getLedgerEntries(storageKey("Tree"), ...keys),
+    );
+    let state: TreeState | undefined;
+    const pages = new Map<string, bigint[]>();
+    for (const { key, val } of result.entries) {
+      if (val.type !== "contractData") continue;
+      const content: unknown = scValToNative(val.contractData.val);
+      const page = pageNumber(key);
+      if (page) pages.set(page.list + page.page, decodeVector(content));
+      else state = treeState(content);
+    }
+    if (!state) throw Error("The ledger has no vault at this address.");
+    // The public RPC is several servers. This one has not seen the ledger that
+    // an earlier answer came from.
+    const { Leaves, Nullifiers } = state;
+    if (have("Leaves") > Leaves || have("Nullifiers") > Nullifiers) {
+      if (++behind === CATCH_UP_ATTEMPTS)
+        throw Error(`${network.name} is still updating. Sync again shortly.`);
+      await wait(1500);
+      continue;
+    }
+
+    for (const { list, first } of lists) {
+      for (let page = first; page < first + PAGES_PER_REQUEST; page++) {
+        if (have(list) >= state[list]) break;
+        const values = pages.get(list + page);
+        const fresh = values?.slice(have(list) - page * PAGE_SIZE) ?? [];
+        if (!fresh.length)
+          throw Error("Part of the vault's note list is archived.");
+        found[list].push(...fresh.map(String));
+      }
+    }
+    if (lists.every(({ list }) => have(list) >= state[list]))
+      return { ...found, root: state.root };
+  }
 }
 
 export async function prepare(addr: string, operation: xdr.Operation) {

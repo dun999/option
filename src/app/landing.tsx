@@ -16,14 +16,12 @@ import { GlassSteps, PrivacyLoop, Prism } from "./glass";
 import { Simulator } from "./simulator";
 import { Discover } from "./widgets";
 
-import { tickers } from "../protocol";
 import type { Data } from "../market-data";
-import deployment from "../deployment.json";
+import { contractLink, network } from "../network";
+import type { Ticket } from "../ticket";
 import recordedTrade from "../recorded-trade.json";
-import { ChainView } from "./chain-view";
+import { RecordedChainView } from "./chain-view";
 
-export const contractLink =
-  "https://lab.stellar.org/r/testnet/contract/" + deployment.id;
 export function Brand({ go }: { go: () => void }) {
   return (
     <button className="brand" onClick={go} aria-label="Option home">
@@ -92,9 +90,9 @@ export function Appearance() {
 }
 export function Network() {
   return (
-    <span className="network" title="Connected to Stellar Testnet">
+    <span className="network" title={"Connected to Stellar " + network.name}>
       <em />
-      Testnet
+      {network.name}
     </span>
   );
 }
@@ -105,54 +103,56 @@ const questions = [
   ],
   [
     "Can my position be liquidated?",
-    "There are no margin calls or liquidations. The buyer pays the premium and the seller locks the maximum payout when the trade opens. The buyer can still lose the entire premium. Positions cannot be closed early.",
+    "There are no margin calls or liquidations. The buyer pays the premium and the seller locks the maximum payout when the trade opens. The buyer can still lose the entire premium.",
+  ],
+  [
+    "Can I leave before expiry?",
+    "Yes. Ask the dealers what they pay for your position, or send a code to someone you know. If your counterparty buys it back, the trade ends. Anybody else takes your place, and your counterparty does not have to agree. The former and the new holder both know the terms.",
   ],
   [
     "Who takes the other side?",
-    "The Option dealer quotes a price in seconds, or you can trade with someone you know. Your counterparty always sees the terms, and that includes the dealer. Everyone else sees only the public record.",
+    "Dealers compete for each request and answer in seconds, or you can trade with someone you know. The dealers you ask see the terms, and so does your counterparty. Everyone else sees only the public record. This site runs both of its dealers itself. The code is open, so anyone can run another.",
   ],
   [
     "What stays private?",
-    "The asset, direction, strike, size, premium and payout stay out of public transaction data. The blockchain shows funding roles, timing, proof data, deposits and withdrawals. Small numbers of traders can make activity easier to link. Share invitation codes only with your intended trading partner.",
+    "The asset, direction, strike, size, premium and payout stay out of public transaction data. A payment could come from any deposit or payout in the vault. The blockchain does show when trades open and end, and the amounts of deposits and withdrawals. Matching amounts and times can still link them. Share request codes only with your intended trading partner.",
   ],
   [
     "How is the final price determined?",
     "The contract uses Reflector's price at the exact expiry. For BTC, ETH and XLM, RedStone must agree within 5% when it has a price within two hours of expiry. If the price is missing or still disputed two hours after expiry, both sides get their money back.",
   ],
   [
-    "Can I use real funds?",
-    "Option runs on Stellar Testnet with valueless test credits. The contracts and proof circuits have not been independently audited. Use a dedicated Testnet wallet and keep an encrypted backup of your notes.",
+    "What money does it use?",
+    "USDC, held by the contract from the deposit to the withdrawal. This deployment runs on Stellar Testnet, where Circle's USDC has no value. The contract and proof circuits have not been independently audited. Keep an encrypted backup of your vault.",
   ],
 ];
 
 const steps = [
   [
     "Fund your vault",
-    "Connect a Testnet wallet. Claim test USD and shield the amount you want to trade.",
+    "Connect a wallet and deposit USDC. From then on, nobody can see what you do with it.",
   ],
   [
     "Set your terms",
-    "Get a firm price from the dealer, or send an encrypted request to someone you know. The buyer pays the premium and the seller locks the maximum payout.",
+    "Buy or sell an option at the best of several firm quotes, or trade with someone you know. The buyer pays the premium and the seller locks the maximum payout.",
   ],
   [
-    "Settle at expiry",
-    "Either side can settle at the recorded price. The dealer does it for you about a minute after expiry.",
+    "Leave early or settle",
+    "Sell your position whenever a price suits you, or hold it to expiry. The dealer settles for you about a minute later.",
   ],
 ];
 type Props = {
   data: Data;
   time: number;
-  fresh: boolean;
+  fresh: boolean | undefined;
   open: (s: "Trade" | "Discover") => void;
-  select: (i: number, examplePut?: boolean) => void;
+  start: (example: Ticket) => void;
 };
-export function Landing({ data, time, fresh, open, select }: Props) {
+export function Landing({ data, time, fresh, open, start }: Props) {
   const [menu, setMenu] = useState(false);
   const launch = () => open("Discover");
   const [underlying, preview] = useState(0);
   const [isPut, choosePut] = useState(false);
-  const mark = data.series[tickers[underlying]]?.at(-1)?.[1];
-  const start = () => (mark ? select(underlying, isPut) : open("Trade"));
   function jump(id: string) {
     setMenu(false);
     if (id === "top") return window.scrollTo(0, 0);
@@ -208,15 +208,15 @@ export function Landing({ data, time, fresh, open, select }: Props) {
         <section className="intro prism">
           <Prism />
           <h1>
-            Private options.
-            <br /> No liquidations.
+            Private leverage
+            <br /> without liquidation.
           </h1>
           <p>
-            Buy calls and puts on crypto, forex and gold through Stellar. Get
-            leveraged exposure and risk only your upfront premium.
+            Trade private options on Stellar across crypto, forex and gold. Your
+            risk is limited to the premium you pay upfront.
           </p>
           <div className="actions">
-            <button className="primary" onClick={start}>
+            <button className="primary" onClick={() => open("Trade")}>
               Start trading <ArrowRight size={16} aria-hidden="true" />
             </button>
             <button className="learn" onClick={() => jump("how")}>
@@ -229,7 +229,7 @@ export function Landing({ data, time, fresh, open, select }: Props) {
             data={data}
             time={time}
             fresh={fresh}
-            select={select}
+            select={() => {}}
             preview={{
               launch,
               choose: (i: number) => {
@@ -242,7 +242,9 @@ export function Landing({ data, time, fresh, open, select }: Props) {
         <section className="pageBand" id="simulator">
           <Simulator
             asset={underlying}
-            mark={mark || 100000}
+            data={data}
+            time={time}
+            fresh={fresh}
             put={isPut}
             setPut={choosePut}
             start={start}
@@ -280,18 +282,14 @@ export function Landing({ data, time, fresh, open, select }: Props) {
               <PrivacyLoop />
             </div>
             <div className="disclosures">
-              <h3>A settled trade on Testnet</h3>
-              <p>
-                We published this trade&apos;s terms so you can check it. Your
-                browser just compared them with the transaction.
-              </p>
-              <ChainView
+              <h3>A settled trade on {network.name}</h3>
+              <RecordedChainView
                 terms={recordedTrade.terms}
-                opening={recordedTrade.opening}
+                saved={recordedTrade.opening}
               />
               <p>
-                Timing, deposits, withdrawals and small pools can still link
-                activity to a wallet.
+                Matching amounts and times of deposits and withdrawals can still
+                link activity to a wallet.
               </p>
             </div>
           </div>
@@ -319,7 +317,7 @@ export function Landing({ data, time, fresh, open, select }: Props) {
       <footer>
         <div className="siteFoot">
           <Brand go={() => window.scrollTo(0, 0)} />
-          <span>Stellar Testnet · Test assets only</span>
+          <span>Stellar {network.name} · USDC</span>
           <button onClick={launch}>
             Launch app <ArrowUpRight size={16} />
           </button>

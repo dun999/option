@@ -3,10 +3,8 @@ import { FIAT_MARKET_START, fmt, tickers, units } from "./protocol";
 
 const SECONDS_PER_YEAR = 365 * 86_400;
 const MAX_VOLATILITY = 3;
-// The dealer earns the gap between realized volatility and the volatility it
-// charges, plus a small fee on the exposure.
-const VOLATILITY_MARKUP = 1.25;
-const EXPOSURE_FEE = 0.001;
+// How long an unusually calm or wild market takes to return to normal.
+const REVERSION_SECONDS = 2 * 86_400;
 
 export type CappedOption = {
   put: boolean;
@@ -14,6 +12,8 @@ export type CappedOption = {
   quantity: number;
   cap: number;
 };
+// Annual volatility lately and over the whole sample.
+export type Volatility = { recent: number; typical: number };
 
 // Abramowitz and Stegun 26.2.17. The absolute error is below 7.5e-8.
 function normalCdf(x: number): number {
@@ -47,6 +47,9 @@ function vanilla(
   );
 }
 
+export const deviation = (volatility: number, seconds: number) =>
+  volatility * Math.sqrt(Math.max(seconds, 0) / SECONDS_PER_YEAR);
+
 // Capping the payout is the same as selling a second option further out, at
 // the price where the payout first reaches the cap.
 export function fairValue(
@@ -55,60 +58,117 @@ export function fairValue(
   volatility: number,
   seconds: number,
 ) {
-  const deviation =
-    volatility * Math.sqrt(Math.max(seconds, 0) / SECONDS_PER_YEAR);
+  const spread = deviation(volatility, seconds);
   const limit = strike + ((put ? -1 : 1) * cap) / quantity;
-  const spread =
-    vanilla(put, spot, strike, deviation) -
-    vanilla(put, spot, limit, deviation);
-  return Math.min(Math.max(spread * quantity, 0), cap);
+  const difference =
+    vanilla(put, spot, strike, spread) - vanilla(put, spot, limit, spread);
+  return Math.min(Math.max(difference * quantity, 0), cap);
 }
 
-// A quiet day should not produce a near-zero price. These floors reflect how
-// much each kind of asset can move after a calm period.
+// A quiet period should not produce a near-zero price. These floors reflect how
+// much each kind of asset can move after one.
 function minimumVolatility(market: number) {
-  if (["DAI", "USDC", "USDT"].includes(tickers[market])) return 0.02;
-  if (tickers[market] === "XAU") return 0.15;
-  return market >= FIAT_MARKET_START || tickers[market] === "EURC" ? 0.1 : 0.5;
+  const ticker = tickers[market];
+  if (["DAI", "USDC", "USDT"].includes(ticker)) return 0.02;
+  if (ticker === "XAU") return 0.1;
+  if (ticker === "ARS") return 0.15;
+  return market >= FIAT_MARKET_START || ticker === "EURC" ? 0.05 : 0.25;
 }
 
-export function annualVolatility(market: number, points: PricePoint[]) {
+// Average squared returns, weighted towards the latest ones. Dividing by the
+// time they cover makes hourly candles and daily fixings comparable.
+function realized(points: PricePoint[], halfLifeMs: number) {
+  const end = points.at(-1)?.[0] ?? 0;
   let variance = 0;
   let elapsed = 0;
   for (let i = 1; i < points.length; i++) {
     const [time, price] = points[i];
     const [previousTime, previousPrice] = points[i - 1];
-    variance += Math.log(price / previousPrice) ** 2;
-    elapsed += (time - previousTime) / 1000;
+    const weight = 0.5 ** ((end - time) / halfLifeMs);
+    variance += weight * Math.log(price / previousPrice) ** 2;
+    elapsed += (weight * (time - previousTime)) / 1000;
   }
-  const realized = elapsed
-    ? Math.sqrt((variance / elapsed) * SECONDS_PER_YEAR)
-    : 0;
-  return Math.min(
-    Math.max(realized, minimumVolatility(market)),
-    MAX_VOLATILITY,
-  );
+  return elapsed ? Math.sqrt((variance / elapsed) * SECONDS_PER_YEAR) : 0;
 }
 
-// The browser uses this for its estimate and the dealer uses it for a firm
-// quote. They differ only when a new oracle price arrives in between.
-export function dealerPremium(
+export function measureVolatility(
   market: number,
-  option: { put: boolean; strike: string; quantity: string; cap: string },
   points: PricePoint[],
-  seconds: number,
-): string {
-  const spot = points.at(-1)?.[1];
-  if (!spot) throw Error("Market unavailable");
-  const terms = {
-    put: option.put,
-    strike: fmt(option.strike),
-    quantity: fmt(option.quantity),
-    cap: fmt(option.cap),
+  halfLifeMs: number,
+): Volatility {
+  const bounded = (value: number) =>
+    Math.min(Math.max(value, minimumVolatility(market)), MAX_VOLATILITY);
+  return {
+    recent: bounded(realized(points, halfLifeMs)),
+    typical: bounded(realized(points, Infinity)),
   };
-  const volatility = annualVolatility(market, points) * VOLATILITY_MARKUP;
-  const fee = EXPOSURE_FEE * spot * terms.quantity;
-  const premium = fairValue(terms, spot, volatility, seconds) + fee;
-  // Round up to a cent, so the quoted price is exactly what the wallet shows.
-  return units((Math.ceil(premium * 100) / 100).toFixed(2));
+}
+
+// The average until expiry. A short option follows the last day, and a long one
+// mostly the last month.
+export function volatilityUntil(
+  { recent, typical }: Volatility,
+  seconds: number,
+) {
+  const time = Math.max(seconds, 1) / REVERSION_SECONDS;
+  const weight = (1 - Math.exp(-time)) / time;
+  return Math.sqrt(typical ** 2 + (recent ** 2 - typical ** 2) * weight);
+}
+
+export const cappedOption = (option: {
+  put: boolean;
+  strike: string;
+  quantity: string;
+  cap: string;
+}): CappedOption => ({
+  put: option.put,
+  strike: fmt(option.strike),
+  quantity: fmt(option.quantity),
+  cap: fmt(option.cap),
+});
+
+// Quotes are in whole cents, rounded in favour of whoever makes them.
+export const cents = (value: number, up: boolean) => {
+  const count = value * 100;
+  // Do not let binary rounding push an exact cent to the next one.
+  const whole = up ? Math.ceil(count - 1e-9) : Math.floor(count + 1e-9);
+  return units((Math.max(whole, 0) / 100).toFixed(2));
+};
+
+// A firm quote is a free option for whoever asked, because the market can move
+// while they decide. This is what that is worth on average: a normal variable
+// gains 0.4 standard deviations when its losses do not count.
+export const FIRM_SECONDS = 120;
+const AVERAGE_GAIN = 1 / Math.sqrt(2 * Math.PI);
+export function firmCost(
+  option: CappedOption,
+  spot: number,
+  volatility: number,
+  seconds: number,
+) {
+  const move = Math.exp(deviation(volatility, FIRM_SECONDS));
+  const [up, down] = [spot * move, spot / move].map((price) =>
+    fairValue(option, price, volatility, seconds),
+  );
+  return (AVERAGE_GAIN * Math.abs(up - down)) / 2;
+}
+
+// What dealers usually add when they sell and subtract when they buy: part of
+// the volatility, and the cost of a firm quote.
+const TYPICAL_SPREAD = 0.12;
+
+// The browser's own estimate. It uses the market data the dealers use, so
+// nobody learns about a trade before the trader asks for a quote.
+export function estimatePrice(
+  option: CappedOption,
+  spot: number,
+  volatility: Volatility,
+  seconds: number,
+  selling: boolean,
+): string {
+  const direction = selling ? -1 : 1;
+  const charged =
+    volatilityUntil(volatility, seconds) * (1 + direction * TYPICAL_SPREAD);
+  const cost = direction * firmCost(option, spot, charged, seconds);
+  return cents(fairValue(option, spot, charged, seconds) + cost, !selling);
 }

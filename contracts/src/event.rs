@@ -16,6 +16,23 @@ pub struct TradeSettled {
     pub trade: U256,
 }
 
+/// Both traders ended the trade before settlement.
+#[contractevent]
+pub struct TradeClosed {
+    #[topic]
+    pub trade: U256,
+}
+
+/// One side has a new holder, and the trade continues as `next`. The other
+/// trader needs `holder`, the new public key, to settle.
+#[contractevent]
+pub struct TradeTransferred {
+    #[topic]
+    pub trade: U256,
+    pub next: U256,
+    pub holder: U256,
+}
+
 /// The final price of one market at one expiry. `sources` counts the oracles
 /// that support it: 2 for a cross-checked price, 1 for Reflector alone, and 0
 /// when no price was accepted and trades refund.

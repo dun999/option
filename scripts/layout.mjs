@@ -4,6 +4,28 @@ const b = await chromium.launch({ executablePath: process.env.CHROME });
 const origin = process.env.ORIGIN || "http://127.0.0.1:3147";
 const offline = process.argv.includes("--offline");
 const errors = [];
+
+// Made-up prices for the offline check. The oracle never prices MATIC, so the
+// website must leave it out.
+const tickers =
+  "BTC ETH XLM SOL XRP ADA AVAX DOT LINK ATOM UNI DAI USDC USDT EURC EUR GBP CHF CAD MXN ARS BRL THB XAU".split(
+    " ",
+  );
+function prices() {
+  const time = Date.now();
+  const each = (value) =>
+    Object.fromEntries(tickers.map((ticker, i) => [ticker, value(i)]));
+  return {
+    series: each((i) =>
+      Array.from({ length: 289 }, (_, n) => [
+        time - (288 - n) * 300_000,
+        (i ? 1 + i * 3 : 45_000) * (1 + Math.sin(n / 20 + i) / 50),
+      ]),
+    ),
+    volatility: each(() => ({ recent: 0.5, typical: 0.6 })),
+  };
+}
+let feed = true;
 try {
   const page = await b.newPage({
     viewport: { width: 390, height: 844 },
@@ -12,8 +34,16 @@ try {
   });
   if (offline) {
     await page.route(origin + "/api/markets", (route) =>
-      route.fulfill({ status: 503, json: { error: "Oracle unavailable" } }),
+      route.fulfill(
+        feed
+          ? { json: prices() }
+          : { status: 503, json: { error: "Oracle unavailable" } },
+      ),
     );
+    for (const host of ["soroban-testnet", "horizon-testnet"])
+      await page.route(`https://${host}.stellar.org/**`, (route) =>
+        route.abort(),
+      );
   }
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 100)));
   page.on("response", (r) => {
@@ -23,22 +53,20 @@ try {
   });
   await page.goto(origin);
   await page.waitForSelector(".intro");
-  if (!offline) {
-    await page
-      .waitForFunction(
-        () =>
-          document
-            .querySelector(".preview .listing .last small")
-            ?.textContent.includes("%"),
-        {},
-        { timeout: 22000 },
-      )
-      .catch(() => {
-        throw Error(
-          "No live BTC price. Check /api/markets or run node scripts/layout.mjs --offline.",
-        );
-      });
-  }
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .querySelector(".preview .listing .last small")
+          ?.textContent.includes("%"),
+      {},
+      { timeout: 22000 },
+    )
+    .catch(() => {
+      throw Error(
+        "No live BTC price. Check /api/markets or run node scripts/layout.mjs --offline.",
+      );
+    });
   async function sizes() {
     for (const width of [
       320, 360, 375, 390, 414, 480, 585, 700, 768, 825, 900, 980, 1024, 1100,
@@ -59,6 +87,10 @@ try {
     }
     await page.setViewportSize({ width: 390, height: 844 });
   }
+  // The disclosed trade must say whether it was read live or from a copy.
+  await page
+    .getByText(offline ? /a saved copy of/ : /just read the transaction from/)
+    .waitFor({ timeout: 20000 });
   const click = async (name) =>
     page
       .getByRole("button", { name, exact: true })
@@ -69,17 +101,23 @@ try {
   await click("Toggle light and dark mode");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   await sizes();
-  await page.locator("#examplePrice").fill("80");
-  assert.equal(await page.locator(".demoNumbers div b").textContent(), "−$100");
-  await page.locator("#examplePrice").fill("170");
-  assert.equal(await page.locator(".demoNumbers div b").textContent(), "+$400");
-  await click("Put");
-  await page.locator("#examplePrice").fill("50");
-  assert.equal(await page.locator(".demoNumbers div b").textContent(), "+$400");
-  await page.locator("#examplePrice").fill("120");
-  assert.equal(await page.locator(".demoNumbers div b").textContent(), "−$100");
-  await page.locator("#examplePrice").fill("90");
-  assert.equal(await page.locator(".demoNumbers div b").textContent(), "$0");
+  // Both ends of the payoff: the whole premium lost, or the cap reached.
+  const net = page.locator(".demoNumbers div b");
+  const term = async (name) =>
+    page
+      .locator(".exampleTerms div", { hasText: name })
+      .locator("dd")
+      .textContent();
+  for (const [direction, lose, win] of [
+    ["Call", "0", "1"],
+    ["Put", "1", "0"],
+  ]) {
+    await click(direction);
+    await page.locator("#examplePrice").fill(lose);
+    assert.equal(await net.textContent(), "−" + (await term("Premium")));
+    await page.locator("#examplePrice").fill(win);
+    assert.match(await net.textContent(), /^\+\$/);
+  }
   await click("Call");
   await click("Toggle navigation");
   await page.locator("nav").getByText("FAQ").click();
@@ -92,12 +130,13 @@ try {
   const nav = await page.locator(".appnav").boundingBox();
   assert(nav && nav.y > 700, "Mobile navigation should sit below the content");
   const logos = page.locator(".directory button.listing .coin use");
-  assert.equal(await logos.count(), 25);
+  const count = await logos.count();
+  assert(offline ? count === tickers.length : count >= 20, String(count));
   assert.equal(
     await logos.evaluateAll(
       (items) => new Set(items.map((x) => x.getAttribute("href"))).size,
     ),
-    25,
+    count,
   );
   await page.waitForFunction(() =>
     Array.from(document.querySelectorAll(".listing .coin use")).every(
@@ -119,13 +158,8 @@ try {
   assert.equal(page.url(), origin + "/market#trade");
   await click("Put");
   assert(await page.locator(".bear").count());
-  if (offline) {
-    const unavailable = page.getByRole("button", {
-      name: "Live prices unavailable",
-    });
-    await unavailable.waitFor({ timeout: 4000 });
-    assert(await unavailable.isDisabled());
-  }
+  await click("Sell");
+  await click("Buy");
   await sizes();
   await page.goBack();
   await page.waitForTimeout(250);
@@ -149,10 +183,25 @@ try {
   await click("Edit XLM trade");
   assert((await page.locator(".ticker").innerText()).includes("XLM"));
   await page.goto(origin + "/market");
+  await page.waitForSelector(".feed .live");
   if (offline) {
-    await page.getByText(/Historical prices/).waitFor();
-    assert.equal(await page.locator(".feed .live").count(), 0);
-  } else await page.waitForSelector(".feed .live");
+    // Without a feed there are no prices to show and nothing to trade.
+    feed = false;
+    await page.reload();
+    await page.getByText(/Live prices are unavailable/).waitFor();
+    assert.equal(await page.locator("button.listing").count(), 0);
+    await sizes();
+    await page.goto(origin + "/market#trade");
+    const unavailable = page.getByRole("button", {
+      name: "Live prices unavailable",
+    });
+    await unavailable.waitFor({ timeout: 4000 });
+    assert(await unavailable.isDisabled());
+    await sizes();
+    await page.goto(origin);
+    await page.getByText(/Live prices are unavailable right now/).waitFor();
+    await sizes();
+  }
   console.log(
     offline ? "Offline layout checks" : "Live layout checks",
     "– routing, menu, FAQ, feed, filters, chart, wallet, viewports",

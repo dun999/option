@@ -1,0 +1,10 @@
+.git
+.next
+.env*
+build
+contracts/target
+demo
+node_modules
+*.option
+*.tsbuildinfo
+ceremony/*.zkey*

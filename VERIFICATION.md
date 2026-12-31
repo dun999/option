@@ -1,136 +1,114 @@
 # Testnet verification
 
-30 December 2026 · Stellar Testnet
+31 December 2026 · Stellar Testnet
 
 | | |
 | --- | --- |
-| Contract | [`CAFYURSAWGORJF4EKVSTL7ZB3P7VK4JS7O5OQ7EWS7KZSUKFE7ZL4UKX`](https://lab.stellar.org/r/testnet/contract/CAFYURSAWGORJF4EKVSTL7ZB3P7VK4JS7O5OQ7EWS7KZSUKFE7ZL4UKX) |
-| Deployment | [Transaction](https://stellar.expert/explorer/testnet/tx/723a10f33fc415042b92f28c71a54a71378405d48dc15765e00e82f86cecd18e) |
-| Wasm SHA-256 | `2bd67ec7007910b02ac1ab9f96c630c1cf149a3f753ce2610d5a58e6bec37cf6` |
+| Contract | [`CDMYZ2QWYQCVHSJW5Z6XFFRCD4UA3YVKCDB2QMX5LXQIWWE6WNFKWDRZ`](https://lab.stellar.org/r/testnet/contract/CDMYZ2QWYQCVHSJW5Z6XFFRCD4UA3YVKCDB2QMX5LXQIWWE6WNFKWDRZ) |
+| Deployment | [Transaction](https://stellar.expert/explorer/testnet/tx/9830ae464b8ae12e73a49f3f22ea3508fa582ae1bfb4a0bdda1ccdf6830e8345) |
+| Wasm SHA-256 | `59cc655f79b2b43978433feb08c7f306eb6be2652d246662670dcbae8a99e110` |
+| Money | [Circle's Testnet USDC](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
 
-We downloaded the deployed Wasm and its hash matched `contracts/option.wasm` and the build from source. `sha256sum -c SHA256SUMS` checks the shipped files. [Rebuild it yourself](docs/guide.md#reproduce-the-contract-build).
+We downloaded the deployed Wasm and it was identical to `contracts/option.wasm`, which we built from source. `sha256sum -c SHA256SUMS` checks the shipped files. [Rebuild it yourself](docs/guide.md#reproduce-the-contract-build).
+
+`npm run ceremony verify` confirmed that all five proving keys follow from the circuits, the public powers of tau, one contribution and drand round 6775446, and that the contract holds the same keys.
 
 ## Recorded trades
 
-`npm run demo` traded with separate buyer, seller and sponsor accounts. Each trade covers 0.025 BTC for a $100 premium and a $500 cap. The call was settled by the buyer and the put by the seller. We disclose the terms so that you can check them.
+`npm run demo` traded with separate buyer, seller and fee accounts and real Testnet USDC. Each trade is $10,000 of exposure for a $20 premium with a $100 cap. We disclose the terms so that you can check them. Links show ledger numbers.
 
-| BTC | Strike | Price at expiry | Open | Prices | Settle | Buyer withdrew | Seller withdrew |
-| --- | ---: | ---: | --- | --- | --- | ---: | ---: |
-| Put | $52,000 | $48,625.748725 | [6517966](https://stellar.expert/explorer/testnet/tx/1312ca0ff94bf956f444014eef12bb87062f1c2db5e9ee5b2e11b68491281ec9) | [6518030](https://stellar.expert/explorer/testnet/tx/8c06d4a6fb132df628e3eee9cf2ddf9ea6bde81bfec2bc7e2460ae470be829ca) | [6518033](https://stellar.expert/explorer/testnet/tx/ecf468cbc0390cc738bc52e456fc3775df6f8de763512c264c74ad18c662ee73) | [84.356281](https://stellar.expert/explorer/testnet/tx/81470aff45a45689f44d6af7ea52a69eca107ab4c138524d7249f62109c84a25) | [515.643719](https://stellar.expert/explorer/testnet/tx/67a0aceb0cf43566f5da1ab5dc6c3d39725b97b578fe0a16eeca1df4fa89d77b) |
-| Call | $40,000 | $48,605.510964 | [6517924](https://stellar.expert/explorer/testnet/tx/6d9dc3a609ea719befbe8f1fb60fac613f9c7ea9388321c275813f6b805a1182) | [6517958](https://stellar.expert/explorer/testnet/tx/e382809a34bd4ee4b5ea97eafe6bcbe7e518b884c3921b3da1ea615828ffc3d8) | [6517961](https://stellar.expert/explorer/testnet/tx/64157c49c526bdf59c41f891512d0184210157a13fc3ab0f842a3a5e425faa9c) | [215.137774](https://stellar.expert/explorer/testnet/tx/4de204092abcd93069a241807bc124d6ab4040f28df992f3428d30a84c3e3e65) | [384.862226](https://stellar.expert/explorer/testnet/tx/829c7dc123eaac42b3ebe76dc6d0f1916c113b5e3e7a0709bf08aaa4482ab550) |
+| BTC | Strike | Size | Price at expiry | Open | Prices | Settle | Buyer withdrew | Seller withdrew |
+| --- | ---: | ---: | ---: | --- | --- | --- | ---: | ---: |
+| Put | $51,200 | 0.195313 | $51,120.415412 | [6534286](https://stellar.expert/explorer/testnet/tx/6c329332002f99a7893d1519514a754d7cecd9de124134750b11fe19329df30e) | [6534337](https://stellar.expert/explorer/testnet/tx/98224dbf1535784a501ba2a812d3199e3242f479f85936b4f56c85462690e1b9) | [6534338](https://stellar.expert/explorer/testnet/tx/03670999e7d5d3baa29c8467c696b95397e3dd1235aabef75aa97fa3ab7ca77d) | [15.543904](https://stellar.expert/explorer/testnet/tx/72dbfba0062cf00c311b960a0028563ebadc93b88b56ea22135415275cb50a47) | [104.456096](https://stellar.expert/explorer/testnet/tx/2cd25c76bd5c7e7168df53f66f9a4b85b22f13482d0be72668e3d920e31beda2) |
+| Call | $51,210 | 0.195274 | $51,216.496601 | [6534344](https://stellar.expert/explorer/testnet/tx/edb54550825e7eb3126a50382918a7ab85659f74c69a2d06d01fce4242d8e4b8) | [6534397](https://stellar.expert/explorer/testnet/tx/e7f59b1fd4ea5f67aa4f3d09e515cfbb584f5ccfe7a906f2b03373b9a6885aa6) | [6534398](https://stellar.expert/explorer/testnet/tx/666f7194003d708d27203afff0d4debc3932cf453f56cf447b71bc15c85a45f3) | [1.268617](https://stellar.expert/explorer/testnet/tx/e149cb3071c95e8cc15e8f1de50a82608e0698e79536c919b92eebaf05647727) | [118.731383](https://stellar.expert/explorer/testnet/tx/8914ae22f5d4c643e480d0afa7770c52ec40d6d519f85d426191682f84b4ae49) |
+| Call, position sold | $51,140 | 0.195542 | $51,161.972222 | [6534230](https://stellar.expert/explorer/testnet/tx/616e354bf61f30f1dcb7e06ecd0382f4efa1b604c92f1dcb26b46f9bce077af0), sold [6534231](https://stellar.expert/explorer/testnet/tx/f71d283e6c73b3a0e2fa17900a5a940aeb08eb2c39ef03c00d56ce718b464dce) | [6534277](https://stellar.expert/explorer/testnet/tx/56c5686985ec25cae6290ab325f3366ead08d6e8665066302f239f193279aa29) | [6534278](https://stellar.expert/explorer/testnet/tx/5143ab3376540b500121cbafaad7f6b464b73364ad1b3463ebcb88981b0665fc) | [4.296492](https://stellar.expert/explorer/testnet/tx/379cf32fe57c0112e461c8c33372107c84d0efea6c5a6bf67e63ef37e964b236) | [115.703508](https://stellar.expert/explorer/testnet/tx/55cd1f57eaf861421cb029a9f4f2c0cefc9d6f86528a1a51fb540aaf5424b8bf) |
+| Call, closed early | $51,160 | 0.195465 | Not used | [6534221](https://stellar.expert/explorer/testnet/tx/894dd3af1d0ca0d079a110a671dba044cf2a39e362921a01e8b12e416a8816af) | Not needed | [6534222](https://stellar.expert/explorer/testnet/tx/8e9e92d02481422a9a04b5054a20f3d931cfd7b5317a43429e848149c1d09ed2) | [35](https://stellar.expert/explorer/testnet/tx/f2a36b78770103f243f4f58829d83b2998be24416409d2546891c599c9381527) | [85](https://stellar.expert/explorer/testnet/tx/4ca18524f38ab266a865bcb723c17faa81d3fac0f9433e28b03a4f19eb38377a) |
 
-The put pays `(52,000 − 48,625.748725) × 0.025`, rounded down to six decimals: **84.356281**. The seller receives the rest of the $600 that both sides locked. Links under **Open**, **Prices** and **Settle** show ledger numbers.
+In each trade the two payouts add up to exactly the $120 that both sides locked.
+
+- **Early close.** The buyer and the seller agreed that the buyer leaves with $35. No oracle price was involved.
+- **Position sale.** The buyer sold the position to a third trader for $25. The seller did not take part, and the trade settled at expiry for the new holder.
 
 Before and after each step, the demo simulated an attack and checked the contract's error code:
 
-| Attack | Contract error | Call | Put |
-| --- | --- | :---: | :---: |
-| Change a public value in a valid proof | `InvalidProof` | Refused | Refused |
-| Open the same trade twice | `TradeExists` | Refused | Refused |
-| Settle before expiry | `NotExpired` | Refused | Refused |
-| Settle twice | `TradeNotOpen` | Refused | Refused |
-| Send a withdrawal to the other trader | `WrongRecipient` | Refused twice | Refused twice |
-| Withdraw the same note twice | `NoteSpent` | Refused twice | Refused twice |
+| Attack | Contract error |
+| --- | --- |
+| Change a public value in a valid proof | `InvalidProof` |
+| Open the same trade twice | `TradeExists` |
+| Settle before expiry | `NotExpired` |
+| Settle, close or sell the same trade twice | `TradeNotOpen` |
+| Send a withdrawal to somebody else | `WrongRecipient` |
+| Withdraw the same note twice | `NoteSpent` |
+| Force a refund while a price can still arrive | `InvalidProof` |
 
-These were simulations against the deployed contract, so they left no transactions.
+The contract refused every one. These were simulations against the deployed contract, so they left no transactions.
 
-## Oracle check
+## Refund after a missing price
 
-The contract recorded prices at three expiries: [06:45](https://stellar.expert/explorer/testnet/tx/5c1b026f6cb9d937301e73f19d4cce87fb9d0c69e64c0a7c50b327205fc402f6), [06:50](https://stellar.expert/explorer/testnet/tx/e382809a34bd4ee4b5ea97eafe6bcbe7e518b884c3921b3da1ea615828ffc3d8) and [06:55](https://stellar.expert/explorer/testnet/tx/8c06d4a6fb132df628e3eee9cf2ddf9ea6bde81bfec2bc7e2460ae470be829ca) UTC. Each transaction emitted 23 `price_recorded` events. BTC, ETH and XLM were confirmed by both Reflector and RedStone, and 20 markets by Reflector alone. Reflector had no price for DAI and MATIC, so both stayed pending.
+Reflector lists MATIC on Testnet but never has a price for it, so `npm run demo -- refund` can test a real missing price. The trade is a call on 174,125.021766 MATIC with a $0.05743 strike, a $20 premium and a $100 cap. It expired at 05:25 UTC on 31 December 2026.
 
-No real dispute between the oracles happened during these runs. The Rust tests cover disputes, stale prices and refunds with mock oracles.
+| Step | Ledger | Result |
+| --- | ---: | --- |
+| Open | [6534176](https://stellar.expert/explorer/testnet/tx/5b51790355f7d868f8a9ba6bf01fc08aa4fde9c0a6ef6c050fee0ede5c639c4f) | $120 locked |
+| Record prices after expiry | [6534218](https://stellar.expert/explorer/testnet/tx/5f07b34a3031d66afbb739ee7c9b6c37e3780f00eacbedee2caef1dfa82efa26) | Nothing recorded for MATIC. The contract refused a refund |
 
-## Browser trades with the dealer
+The refund becomes possible when the two-hour window closes, at 07:25 UTC. This record will be completed then.
 
-A script followed [the README's steps](README.md#make-a-trade) in headless Chromium on the live Testnet app. Each run started from a fresh clone with new accounts, `npm ci` and `npm run live`. The default ticket is a five-minute BTC call with a $100 cap.
+## Trades in the browser
 
-| Run | Strike | Size | Premium | Open | Settle | BTC at expiry | Buyer received |
-| --- | ---: | ---: | ---: | --- | --- | ---: | ---: |
-| 1 | $48,605.51 | 0.205738 | $17.94 | [6518005](https://stellar.expert/explorer/testnet/tx/3cb7d042aeec93f5a42ff7cbb5f775356f8e171f40a8220507bcea4fbde88058) | [6518081](https://stellar.expert/explorer/testnet/tx/a9c37f88e20bd5b0698ba70ec8195bcd425c159857993931329f22fd9bda25fe) | $48,627.131542 | $4.448372 |
-| 2 | $48,625.75 | 0.205652 | $18.01 | [6518064](https://stellar.expert/explorer/testnet/tx/182c728d7ee83474b890951542d870c488c883004be3422d54542fb6eb640877) | [6518140](https://stellar.expert/explorer/testnet/tx/14d7ee767394c8c551c2eb51f9624c9486f45e253a477fc05a1f49d09bd8a097) | $48,553.046260 | $0 |
-| 3 | $48,627.13 | 0.205647 | $19.40 | [6518099](https://stellar.expert/explorer/testnet/tx/9f67fb8a254f0dc9e5d17c2b2feed1e6f26c78ac24e89562513ed34845aa6789) | [6518200](https://stellar.expert/explorer/testnet/tx/b68449efc284eba7b1ab5e016f9777ecc925e4177082e3740cab0c3fb498c91e) | $48,564.812113 | $0 |
+Both checks ran in headless Chromium against `npm run live`, with real dealers and Testnet USDC.
 
-Creating a wallet took 14 to 18 seconds, a firm quote 3 to 5, and opening the trade 5 to 8. The dealer settled about a minute after expiry each time, and the page updated without a reload. The browser reported no errors. In a separate run, a new wallet withdrew a $1,000 note to its public balance in five seconds.
+**Every feature** (`npm run browser`, 82 seconds): two people created wallets, restored a backup and traded with each other. One of them then bought an option from a dealer, sold one to a dealer, left that position early and withdrew $50 of a larger balance.
 
-The first two runs found two problems. Run 3 used the fixed version:
+**The README's trade**, from an empty browser to the money back in the account:
 
-- A dealer's deposit failed when another note reached the vault between its simulation and execution ([transaction](https://stellar.expert/explorer/testnet/tx/82eef5b119d254260f404dbd69d51e3d1f80d4a409697c42ca8798d40d291131)). It had declared 828 bytes of writes and needed 864. The dealer recovered by itself. Transactions now leave room for a full list of recent notes.
-- In run 2, the ticket took half a minute to notice a dealer that was still starting. `npm run live` now prints its link only when the dealer is ready.
-
-## Varial wallet
-
-`npm run browser:varial` traded on Testnet with the real Varial 5.54.0 extension, formerly Freighter, in Chromium 161. A person created the wallet, and the script answered its approval windows. For this run we attached the script to that browser and changed its expected balance, because the account already held test USD.
-
-| Step | Signed by | Ledger |
-| --- | --- | ---: |
-| Claim test USD | Varial | [6522713](https://stellar.expert/explorer/testnet/tx/252321571cd251ccfea6c02a7c32ee783d73d19923dc5c5fc078af91ca7d13d8) |
-| Shield $1,000 | Varial | [6522714](https://stellar.expert/explorer/testnet/tx/e949817e1910dd62fb92314a544d7473a9ae3a290c34c5c443bd97d6a0a1cb33) |
-| Open a trade with the dealer | Fee relay | [6522716](https://stellar.expert/explorer/testnet/tx/f0adedc824f010af6549da2d3ae0517a68fe844db318f0702f88b5ccafff1268) |
-| Withdraw the change | Fee relay | [6522717](https://stellar.expert/explorer/testnet/tx/fef0074673381859700b7bdea402e0b0a81e9f4394b45aa2dd568045d0f9d647) |
-
-Declining the connection or a signature left the app usable and explained why. A stand-in that answers the same messages covered a locked wallet, the wrong network and a signature from another account. The app refused all three.
-
-Testing found three problems, now fixed:
-
-- Without the extension, connecting waited forever and blocked the app. It now reports the missing extension in about two seconds, and the offline browser test covers it.
-- One failed Testnet read after a successful withdrawal showed "Unable to complete this action". The app now repeats read-only calls, then says that Testnet is not responding.
-- An account without test XLM got a raw error. The app now says to fund it.
-
-## Instructions used
-
-| Operation | CPU instructions |
+| Step | Time |
 | --- | ---: |
-| Open, with two proofs | 85.0–85.3 million |
-| Record prices for 25 markets with both oracles | 22.5 million |
-| Settle | 77.6 million |
-| Withdraw | 39.5 million |
+| Create a wallet, exchange XLM for USDC and deposit $1,000 | 14 s |
+| Get two firm quotes: $13.13 and $13.82 | 6 s |
+| Accept and [open](https://stellar.expert/explorer/testnet/tx/e4b42b28bf3b76e3ab01694824d9d8789e35df0ec7297ea3a923a254e51519fe) | 11 s |
+| Read the transaction back and compare it with the terms | 1 s |
+| Dealer [settles](https://stellar.expert/explorer/testnet/tx/b1ca11d0f28c2eeb5949e5219f2ee3a38b2e6dcaeabd97cd375f265f75538917) by itself, and the page updates | 57 s after expiry |
+| Withdraw the whole balance | 8 s |
 
-These are the limits that simulation set for the transactions above. They include storage and contract logic.
+This five-minute BTC call finished below its $51,207.73 strike, so the buyer lost the premium. It ran against the container below. A second run against `npm run live` took 23, 4 and 5 seconds for the first three steps.
+
+The browser reported no errors.
+
+## Container
+
+We built the [Dockerfile](Dockerfile) and started it with an empty volume. It created its accounts, bought USDC and reported healthy after 18 seconds. It runs without root privileges and used about 550 MB of memory. After a restart it was healthy in 6 seconds with the same keys, and both dealers were ready to quote.
+
+## Storage upkeep
+
+Stellar archives storage that nobody extends. We ran the keeper's check with a higher threshold, and it extended the contract, its code, the tree and the note lists. A second check found nothing left to do.
+
+## Cost of each step
+
+| Step | CPU instructions | Network fee |
+| --- | ---: | ---: |
+| Deposit | 31 million | 0.02 XLM |
+| Open, with two proofs | 88 million | 0.16 XLM |
+| Close early | 85 million | 0.02 XLM |
+| Sell a position | 87 million | 0.13 XLM |
+| Record prices for 25 markets | 26 million | 0.005 XLM |
+| Settle | 67 million | 0.02 XLM |
+| Withdraw | 58 million | 0.08 XLM |
+
+Stellar allows 400 million instructions per transaction. Each number comes from one transaction above, and fees depend on the storage that a step adds. A funding proof takes about 1.2 seconds in desktop Chromium on an Apple silicon Mac.
 
 ## Automated checks
 
-- **Contract:** 18 Rust tests with real proofs. We also broke the contract in 13 ways, such as skipping the nullifier check or the oracle comparison, and the tests caught each one.
-- **App:** unit tests, 16 real proofs that fail when a signal changes, and 500 payouts that add up exactly.
-- **Browser:** two wallets trade with each other and with the dealer against a simulated ledger. Both pages fit 17 widths from 320 to 1,600 pixels, with and without live prices.
+- **Contract:** 23 Rust tests with real proofs. Only the oracles are mocks.
+- **App:** 58 unit tests, then 22 real proofs in full trades, each of which fails when a signal changes.
+- **Browser:** the trades above against a simulated ledger with real dealers and proofs, a layout check at 17 widths from 320 to 1,600 pixels with and without prices, and an animation check.
 
 ## Known gaps
 
-- **The first call reveals which notes paid for it.** The vault held only two notes, and the app then filled the candidate list by repeating the real one. We found this while reading the transaction back. The app now repeats candidates at random, and a test covers it. The put above had four different candidates per side.
-- A real two-hour outage remains untested.
-- Nobody outside the project has reviewed the contract, the circuits or the key setup.
+- The two oracles have never disagreed on Testnet, so a held price is only tested with mock oracles.
+- Nobody outside the project has reviewed the contract or the circuits, or contributed to the proving keys.
+- The real Varial wallet (formerly Freighter) was last tested on 30 December 2026 with the previous version. That run covered connecting, declining and signing. The deposits it signs have changed since, and the test needs a person: `npm run browser:varial`.
 
-## Earlier deployment
+## Earlier versions
 
-These trades used [an earlier contract](https://lab.stellar.org/r/testnet/contract/CAALPLRMJWGU6S6FJEHIVCXE67VD7RKMX6DNDNZCKYRMZZ33CX2W7UTM) with the same circuits and keys, before the RedStone check, error codes and events. Its Wasm SHA-256 is `4312a9fbb5e4e79bac94fef0d6e32c4a51c8c97d9bfb58c3c2582900344e06eb`. Public RPC no longer serves some of these transactions, but the explorer links remain.
-
-### 23 December 2026
-
-The first run on 23 December 2026 used a fresh clone of [the original submission](https://github.com/dun999/option/commit/ac63118e71a69e132e4ce2ca6815a523dda44adb) from GitHub on Linux with Node 22.23.2 and npm 10.9.8. It used `npm ci`, fresh Friendbot accounts and the existing Testnet deployment. The two CLI trades used separate buyer and seller keys, a fee sponsor, 0.025 BTC, a 100 test USD premium and 500 test USD of collateral. The terms below are intentionally disclosed for these disposable trades.
-
-| Trade | Expiry UTC | Strike | BTC/USD at expiry | Buyer received | Seller received | Settled by |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| Call | 14:25 | 40,000 | 46,746.366691 | 168.659167 | 431.340833 | Buyer |
-| Put | 14:30 | 52,000 | 46,712.723898 | 132.181902 | 467.818098 | Seller |
-
-| Step | Call ledger | Put ledger |
-| --- | ---: | ---: |
-| Open | [6402412](https://stellar.expert/explorer/testnet/tx/df75e40f7af7c48fcb83aec7a33b3e6bf547f15f6ca3212f2acebaac15994e7b) | [6402470](https://stellar.expert/explorer/testnet/tx/79960e1cd78a063e44a300528fb03d7c80c076565849f713e336bb64c9aeb5d7) |
-| Oracle snapshot | [6402458](https://stellar.expert/explorer/testnet/tx/532e585d6d08df47bb2e93a7369d4e213621778291b93cfd7e760d484128fe4b) | [6402530](https://stellar.expert/explorer/testnet/tx/fbf6fba4aec3d5cbf26e75d8681e49a0345c9cd9391894b59efba9e767169965) |
-| Settle | [6402462](https://stellar.expert/explorer/testnet/tx/05eaa9c76ab6315b3759aa5531a7faeb9320ce1c74d03187cde3584b78a48c6d) | [6402534](https://stellar.expert/explorer/testnet/tx/a282ab5fae53b24ffff9cf801c3e9d47e9b8ff8819c869d1959e93bd4c0ba73f) |
-| Buyer withdrawal | [6402464](https://stellar.expert/explorer/testnet/tx/6863f30d508e40831748c9ebd5f60c97945a5ece3bb83cc42a02b66f58143e2e) | [6402536](https://stellar.expert/explorer/testnet/tx/4f6f3afcf9af1d0274f9337726189d9f76e09444c99ae96f3091d0151ef84403) |
-| Seller withdrawal | [6402465](https://stellar.expert/explorer/testnet/tx/44cf8b0c2b140c18136d98bc039a4bcecd156926ef3541c4609eef347243e92f) | [6402537](https://stellar.expert/explorer/testnet/tx/c69b60c00d6f1056260fb46b97c64d00d74058ae9fcd092b9da62276fd0382a3) |
-
-All ten transactions returned `SUCCESS` via Testnet RPC. Each transaction targeted the deployed contract. Each settlement commitment matched its opening and each expiry matched the sampled timestamp. Both distributions totaled 600 test USD. The negative checks used transaction simulations. The early-settlement simulation used a placeholder proof.
-
-### 22 December 2026
-
-The following terms are disclosed for these disposable demos. Each position represented 0.025 BTC, with a 100 test USD premium and a 500 test USD cap. Independent buyer and seller accounts funded both trades. A separate sponsor submitted the two funding proofs atomically. The call was settled by the buyer and the put by the seller to demonstrate independent settlement. Direct submission reveals the fee payer's wallet. The browser uses the relay by default.
-
-| Product | Expiry UTC | Strike | BTC/USD at expiry | Buyer credit | Seller credit | Total |
-|---|---|---:|---:|---:|---:|---:|
-| Call | 12:20 | 40,000 | 45,369.364691 | 134.234117 | 465.765883 | 600 |
-| Put | 12:25 | 52,000 | 45,387.379047 | 165.315523 | 434.684477 | 600 |
-
-**Call** · [Open](https://stellar.expert/explorer/testnet/tx/8529f210fcc955442541d40899b79ad2c91bd7ff6fbee4f68247ed7f0962e46f) · [Oracle batch](https://stellar.expert/explorer/testnet/tx/bd1ae4e837c57c5f7f06094114cbcad6ba6d9552476d4b70b4366b62dc6f8ba6) · [Settle](https://stellar.expert/explorer/testnet/tx/8d1ffe7476510c1ac89e78b0ccb4f6b650dac8712a1b94209b0f34745c3fa9ab) · [Buyer withdrawal](https://stellar.expert/explorer/testnet/tx/b6e3c1169a1991632252e09b4db29e4b659fbfd05b8f8ea4524ee6e4a3354c78) · [Seller withdrawal](https://stellar.expert/explorer/testnet/tx/f83b78021d1d00d55c5d0fafbf90fbedef41a65a1f6722dd39810616b933c928)
-
-**Put** · [Open](https://stellar.expert/explorer/testnet/tx/cea43b72a5f03700c6cec3a6fb9409fed50705f8fae4aac459272bce5b74da00) · [Oracle batch](https://stellar.expert/explorer/testnet/tx/567178e2cc255ccc8c9149a9ae3d16c6971a520a8e59fb76ac61adfd1964ac62) · [Settle](https://stellar.expert/explorer/testnet/tx/a94c788cacd19ef677f1f00d2170fd6b0468a2f1369309c6e16fb5b4290f8d2f) · [Buyer withdrawal](https://stellar.expert/explorer/testnet/tx/1654c7c6c7566f8b90204398e7c40c6f80430b595c0dd58bc5dbdf25e989f84d) · [Seller withdrawal](https://stellar.expert/explorer/testnet/tx/82b33c873ee2fadea3a88e4df06d26ef82463774c79490ada1315aecfb7cb5d1)
+Until 30 December 2026, Option used credits issued by the contract instead of USDC, one dealer, and proofs that hid a note among four. [Its results](https://github.com/dun999/option/blob/c0cdf51/VERIFICATION.md) are in the git history.

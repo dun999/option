@@ -67,30 +67,44 @@ try {
   const address = await page.locator("code").last().innerText();
   console.log("Connected", address);
 
-  await answer(() => click("Claim 10,000 test USD"), CANCEL);
+  const balance = async (index) =>
+    Number(
+      (await page.locator(".columns h1").nth(index).innerText()).replace(
+        /[^\d.]/g,
+        "",
+      ),
+    );
+  await page.getByLabel("XLM to exchange").fill("1000");
+  await answer(() => click("Exchange"), CANCEL);
   await refused("rejected");
   console.log("Declined signature reported");
-  await answer(() => click("Claim 10,000 test USD"), SIGN);
+  await answer(() => click("Exchange"), SIGN);
   await done();
-  await page.getByRole("heading", { name: "$10,000.00" }).waitFor();
-  console.log("Claimed test USD");
-  await answer(() => click("Shield funds"), SIGN);
+  assert((await balance(0)) > 0);
+  console.log("Exchanged XLM for USDC");
+  await page.getByLabel("Deposit USDC").fill("500");
+  await answer(() => click("Deposit"), SIGN);
   await done();
-  assert(await page.getByText("Withdraw", { exact: true }).isVisible());
-  console.log("Shielded $1,000");
+  assert.equal(await balance(1), 500);
+  console.log("Deposited $500");
 
+  // From here the fee sponsor sends everything, so the wallet stays closed.
   await click("Trade");
-  await click("Get a firm quote");
+  await click("Get firm quotes");
   await page.getByText(/This price is firm for/).waitFor({ timeout: 60_000 });
   await page.getByText(/Accept and pay/).click();
   await done();
   await page.getByText(/remaining/).waitFor();
-  console.log("Opened a trade with the dealer");
+  console.log("Opened a trade with a dealer");
 
   await click("Vault");
+  const [held, kept] = [await balance(0), await balance(1)];
+  await page.getByLabel("Withdraw USDC").fill("100");
   await click("Withdraw");
   await done();
-  console.log("PASS · Varial signed and the change returned to its account");
+  assert.equal(((await balance(0)) - held).toFixed(2), "100.00");
+  assert.equal((kept - (await balance(1))).toFixed(2), "100.00");
+  console.log("PASS · Varial signed and $100 returned to its account");
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

@@ -1,0 +1,21 @@
+{
+  "tau": "https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_14.ptau",
+  "sha256": "3ca1149e9349b22b0ee0649399cfb787677129b7b1189d1899fc0d615d9583db",
+  "contributions": [
+    {
+      "name": "Option maintainer",
+      "hashes": {
+        "fund": "dc6a6cb7444c200f02713d58c54dd68832527ba93ba3c15a57030945bc6aca41e07b9685558cb7418066718f31d77bb752f90ff31cfe82b861d4fb736aa26701",
+        "spend": "1d7ac602d01983adc3399f905999828004f11f3fd605055efd1a51279a774b42ede5f4a15ba8d1a0f4630104378651eebb4ee56f3168d92bfb446ebddc2408ae",
+        "settle": "a5f16ebb87fa8c1a9986e0ffc6dba39d6fa089e8e76590813b340143d2991bd8bff69ec85b63f2f2f2f1097766c8714a7aeab016458613e3aee57eaa2055b08e",
+        "close": "dc8d521be198ae00e19aec52b5e2952a3b2cb150aedba718c1c029e0a5a557f985d410471f24ac801062821e408e122235cab47e2b83ff4dabf6916a03aaa2fe",
+        "transfer": "a97c21b87480c81bc7920b1bca9924f7bf9402cc5faa7eb3973e46a7ac1622de2a69c8504b265d1922abe71445d9dd52fb9dc818d2527cff3b84237aa4eaeff8"
+      }
+    }
+  ],
+  "beacon": {
+    "source": "https://api.drand.sh/8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce/public/",
+    "round": 6775446,
+    "randomness": "716867ee0694928079ad6d2c32cb87a26e8e27809dbf27e8d509cb0ce06febd8"
+  }
+}

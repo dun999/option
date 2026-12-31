@@ -5,7 +5,7 @@ function errorMessage(cause: unknown) {
   if (cause.message.startsWith("Simulation"))
     return "Contract rejected this action. Check your funds, quote deadline and vault status.";
   if (cause.message.startsWith("Account not found"))
-    return "This account has no test XLM yet. Choose Fund XLM in Vault, then retry.";
+    return "This account does not exist yet. Create it in Vault, then retry.";
   return cause.message.slice(0, 180);
 }
 

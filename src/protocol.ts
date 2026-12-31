@@ -1,6 +1,7 @@
 import { isRecord } from "./validation";
 import type { CircuitSignals, Groth16Proof, PublicSignals } from "snarkjs";
 import { poseidon1, poseidon2, poseidon3, poseidon6 } from "poseidon-lite";
+import { LEVELS, type NoteTree } from "./tree";
 
 // Order is part of the deployed ABI. Keep in sync with contracts/src/oracle.rs.
 export const tickers =
@@ -12,8 +13,28 @@ export const FIAT_MARKET_START = 16;
 export const EXPIRY_INTERVAL_SECONDS = 300;
 export const PRICE_WINDOW_SECONDS = 7200;
 export const PRICE_LIMIT = 1n << 60n;
-export const SIGNAL_COUNTS = { fund: 10, exit: 8, settle: 5 } as const;
-const RING_SIZE = 4;
+export const SIGNAL_COUNTS = {
+  fund: 8,
+  spend: 8,
+  settle: 4,
+  close: 5,
+  transfer: 5,
+} as const;
+// What the contract stores for a trade. See contracts/src/lib.rs.
+export const STATUS = {
+  unknown: 0,
+  open: 1,
+  settled: 2,
+  closed: 3,
+  transferred: 4,
+} as const;
+export type TradeStatus = (typeof STATUS)[keyof typeof STATUS];
+export const isTradeStatus = (value: unknown): value is TradeStatus =>
+  Object.values(STATUS).some((status) => status === value);
+export type Side = 0 | 1;
+export const isSide = (value: unknown): value is Side =>
+  value === 0 || value === 1;
+export const other = (side: Side): Side => (side === 0 ? 1 : 0);
 const SALT_BITS = 128;
 const DECIMALS = 6;
 export const scale = 10n ** BigInt(DECIMALS);
@@ -43,6 +64,8 @@ export function units(value: string | number): string {
 
 export type Terms = { t: string[]; expiry: number; deadline: number };
 export type Note = { secret: string; salt: string; value: string };
+// A note for somebody else. Only its owner knows the secret behind the key.
+export type Output = { owner: string; salt: string; value: string };
 export type Proof = { p: string; s: string[] };
 export type Prove = (
   name: keyof typeof SIGNAL_COUNTS,
@@ -62,13 +85,16 @@ export function isNote(value: unknown): value is Note {
   );
 }
 
-export function isFundingProof(value: unknown): value is Proof {
+export function isProof(
+  value: unknown,
+  circuit: keyof typeof SIGNAL_COUNTS,
+): value is Proof {
   return (
     isRecord(value) &&
     typeof value.p === "string" &&
     /^[a-f0-9]{512}$/i.test(value.p) &&
     Array.isArray(value.s) &&
-    value.s.length === SIGNAL_COUNTS.fund &&
+    value.s.length === SIGNAL_COUNTS[circuit] &&
     value.s.every(isScalar)
   );
 }
@@ -126,18 +152,33 @@ export function parseTrade({ t, expiry, deadline }: Terms) {
   };
 }
 
-export const hex = (bytes: Uint8Array) =>
-  Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+// What each trader pays in, and what the two of them share at the end.
+export const stake = (terms: Terms, side: Side) => terms.t[side === 0 ? 4 : 5];
+export const pot = (terms: Terms) =>
+  BigInt(stake(terms, 0)) + BigInt(stake(terms, 1));
+
+export const hex = (data: Uint8Array) =>
+  Array.from(data, (x) => x.toString(16).padStart(2, "0")).join("");
+export const bytes = (text: string) =>
+  Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16));
 export const random = () =>
   BigInt("0x" + hex(crypto.getRandomValues(new Uint8Array(31)))).toString();
 export const key = (secret: string) => poseidon1([secret]).toString();
+export const newSalt = () =>
+  BigInt.asUintN(SALT_BITS, BigInt(random())).toString();
 export const newNote = (value: string): Note => ({
   secret: random(),
-  salt: BigInt.asUintN(SALT_BITS, BigInt(random())).toString(),
+  salt: newSalt(),
   value,
 });
-export const commitment = (note: Note) =>
-  poseidon3([key(note.secret), note.salt, note.value]).toString();
+export const output = ({ secret, salt, value }: Note): Output => ({
+  owner: key(secret),
+  salt,
+  value,
+});
+export const outputCommitment = ({ owner, salt, value }: Output) =>
+  poseidon3([owner, salt, value]).toString();
+export const commitment = (note: Note) => outputCommitment(output(note));
 export const nf = (note: Note) =>
   poseidon2([note.secret, commitment(note)]).toString();
 export const tradeId = ({ t, expiry, deadline }: Terms) =>
@@ -150,7 +191,7 @@ export const tradeId = ({ t, expiry, deadline }: Terms) =>
 // Check the public fields against the saved trade before reusing a proof.
 // Soroban still verifies the proof itself when opening the trade.
 export function matchesFunding(proof: Proof, terms: Terms, side: number) {
-  const [id, , , expiry, deadline, role] = proof.s;
+  const [id, , , , expiry, deadline, role] = proof.s;
   return (
     id === tradeId(terms) &&
     expiry === String(terms.expiry) &&
@@ -159,8 +200,10 @@ export function matchesFunding(proof: Proof, terms: Terms, side: number) {
   );
 }
 
+// Only the traders know the terms' salt, so nobody else can test guesses of a
+// payout against the public note.
 export const payoutSalt = (terms: Terms) =>
-  (BigInt(tradeId(terms)) + (1n << BigInt(SALT_BITS))).toString();
+  poseidon2([terms.t[8], tradeId(terms)]).toString();
 
 export function pack({
   proof,
@@ -181,57 +224,112 @@ export function pack({
   };
 }
 
-const randomIndex = (length: number) =>
-  crypto.getRandomValues(new Uint32Array(1))[0] % length;
-
-function spend(note: Note, recent: string[]) {
-  const id = commitment(note);
-  const others = Array.from(new Set(recent.filter((n) => n !== id)));
-  const candidates = [id];
-  while (candidates.length < RING_SIZE && others.length)
-    candidates.push(...others.splice(randomIndex(others.length), 1));
-  // A young vault can have too few notes. Repeat any candidate at random,
-  // because always repeating the real one would point it out.
-  const ring = [...candidates];
-  while (ring.length < RING_SIZE)
-    ring.push(candidates[randomIndex(candidates.length)]);
-  for (let i = ring.length - 1; i > 0; i--) {
-    const j = randomIndex(i + 1);
-    [ring[i], ring[j]] = [ring[j], ring[i]];
-  }
-  return { ...note, ring };
+// The circuits spend two notes at a time. An empty note fills the second place
+// and needs no position in the tree.
+function spending(notes: Note[], tree: NoteTree) {
+  if (notes.length < 1 || notes.length > 2)
+    throw Error("Spend one or two notes at a time");
+  const [first, second] = notes.map((note) => tree.locate(commitment(note)));
+  if (second && second.root !== first.root)
+    throw Error("These notes are too far apart. Spend them separately.");
+  const nowhere = { index: 0, siblings: Array<string>(LEVELS).fill("0") };
+  const both = [notes[0], notes[1] ?? newNote("0")];
+  const places = [first, second ?? nowhere];
+  return {
+    root: first.root,
+    secret: both.map((note) => note.secret),
+    value: both.map((note) => note.value),
+    salt: both.map((note) => note.salt),
+    index: places.map((place) => place.index),
+    siblings: places.map((place) => place.siblings),
+    nullifiers: both.map(nf),
+  };
 }
 
-function assertSide(side: number): asserts side is 0 | 1 {
-  if (side !== 0 && side !== 1) throw Error("Expected buyer (0) or seller (1)");
+export const total = (notes: { value: string }[]) =>
+  notes.reduce((sum, note) => sum + BigInt(note.value), 0n);
+
+function assertSide(side: number): asserts side is Side {
+  if (!isSide(side)) throw Error("Expected buyer (0) or seller (1)");
 }
 
 export async function fund(
   prove: Prove,
   terms: Terms,
   side: number,
-  note: Note,
-  recent: string[],
+  notes: Note[],
+  tree: NoteTree,
 ) {
   assertSide(side);
-  const { premium, cap } = parseTrade(terms);
-  const value = BigInt(note.value) - BigInt(side === 0 ? premium : cap);
-  if (value < 0n) throw Error("Choose a larger shielded note");
+  const value = total(notes) - BigInt(stake(terms, side));
+  if (value < 0n) throw Error("These notes do not cover the trade");
   const change = newNote(String(value));
+  const { nullifiers, ...inputs } = spending(notes, tree);
   const proof = await prove("fund", {
     ...terms,
     side,
-    ...spend(note, recent),
+    ...inputs,
     changeKey: key(change.secret),
     changeSalt: change.salt,
   });
   if (
     !matchesFunding(proof, terms, side) ||
-    proof.s[1] !== nf(note) ||
-    proof.s[2] !== commitment(change)
+    proof.s[1] !== nullifiers[0] ||
+    proof.s[2] !== nullifiers[1] ||
+    proof.s[3] !== commitment(change)
   )
     throw Error("Funding proof mismatch");
   return { proof, change };
+}
+
+// Match contracts/src/vault.rs: the purpose, then what the proof is for.
+export const PURPOSE = { withdrawal: 0, purchase: 1 } as const;
+export async function context(purpose: number, subject: Uint8Array) {
+  const data = new Uint8Array([purpose, ...subject]);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return [digest.slice(0, 16), digest.slice(16)].map((half) =>
+    BigInt("0x" + hex(half)).toString(),
+  );
+}
+
+// What a payment for a position is bound to: the trade it becomes and how long
+// the offer stands.
+export function saleContext(next: string, until: number) {
+  const text =
+    BigInt(next).toString(16).padStart(64, "0") +
+    until.toString(16).padStart(16, "0");
+  return context(PURPOSE.purchase, bytes(text));
+}
+
+// Turn notes into a public amount and two new notes that hold the rest.
+export async function spend(
+  prove: Prove,
+  notes: Note[],
+  tree: NoteTree,
+  amount: bigint,
+  boundTo: string[],
+  outputs: [Output, Output],
+) {
+  if (total(notes) !== amount + total(outputs))
+    throw Error("The new notes do not match the money spent");
+  const { nullifiers, ...inputs } = spending(notes, tree);
+  const proof = await prove("spend", {
+    ...inputs,
+    amount: String(amount),
+    context: boundTo,
+    outKey: outputs.map((note) => note.owner),
+    outSalt: outputs.map((note) => note.salt),
+    outValue: outputs.map((note) => note.value),
+  });
+  const expected = [
+    ...nullifiers,
+    ...outputs.map(outputCommitment),
+    inputs.root,
+    String(amount),
+    ...boundTo,
+  ];
+  if (proof.s.join() !== expected.join()) throw Error("Payment proof mismatch");
+  return proof;
 }
 
 // A zero observation means a confirmed refund. An unsealed oracle entry
@@ -246,9 +344,9 @@ function confirmedPrice(price: string) {
 
 export function outcome(terms: Terms, price: string, side: number) {
   assertSide(side);
-  const { put, strike, quantity, premium, cap } = parseTrade(terms);
+  const { put, strike, quantity, cap } = parseTrade(terms);
   const observed = confirmedPrice(price);
-  if (observed === 0n) return side === 0 ? premium : cap;
+  if (observed === 0n) return stake(terms, side);
 
   // Match settle.circom: clamp the intrinsic value, floor once to micro-USD,
   // then cap the buyer's payout. The seller receives the entire remainder.
@@ -257,7 +355,7 @@ export function outcome(terms: Terms, price: string, side: number) {
     : observed - BigInt(strike);
   const gross = difference > 0n ? (difference * BigInt(quantity)) / scale : 0n;
   const payout = gross > BigInt(cap) ? BigInt(cap) : gross;
-  return String(side === 0 ? payout : BigInt(cap) + BigInt(premium) - payout);
+  return String(side === 0 ? payout : pot(terms) - payout);
 }
 
 export async function settle(prove: Prove, terms: Terms, prices: string[]) {
@@ -270,16 +368,83 @@ export async function settle(prove: Prove, terms: Terms, prices: string[]) {
   return { p: proof.p, s: proof.s.slice(0, SIGNAL_COUNTS.settle) };
 }
 
-export async function exit(
-  prove: Prove,
-  note: Note,
-  recent: string[],
-  publicKey: Uint8Array,
+// Both traders' notes when the buyer receives `payout` and the seller the rest.
+export function payoutNotes(terms: Terms, payout: string): [string, string] {
+  const { buyerKey, sellerKey } = parseTrade(terms);
+  const rest = pot(terms) - BigInt(payout);
+  if (BigInt(payout) < 0n || rest < 0n) throw Error("Invalid payout");
+  const salt = payoutSalt(terms);
+  return [
+    outputCommitment({ owner: buyerKey, salt, value: payout }),
+    outputCommitment({ owner: sellerKey, salt, value: String(rest) }),
+  ];
+}
+
+export function matchesClosing(
+  proof: Proof,
+  terms: Terms,
+  side: number,
+  payout: string,
+  until: number,
 ) {
-  if (publicKey.length !== 32)
-    throw Error("Expected a 32-byte Stellar public key");
-  const recipient = [publicKey.slice(0, 16), publicKey.slice(16)].map((half) =>
-    BigInt("0x" + hex(half)).toString(),
-  );
-  return prove("exit", { ...spend(note, recent), recipient });
+  const expected = [
+    tradeId(terms),
+    ...payoutNotes(terms, payout),
+    String(side),
+    String(until),
+  ];
+  return proof.s.join() === expected.join();
+}
+
+// One trader's consent to end the trade now at an agreed payout.
+export async function agreeToClose(
+  prove: Prove,
+  terms: Terms,
+  side: number,
+  secret: string,
+  payout: string,
+  until: number,
+) {
+  assertSide(side);
+  const proof = await prove("close", { ...terms, side, secret, payout, until });
+  if (!matchesClosing(proof, terms, side, payout, until))
+    throw Error("Closing proof mismatch");
+  return proof;
+}
+
+// The same trade with a new holder on one side.
+export function withHolder(terms: Terms, side: number, holder: string): Terms {
+  assertSide(side);
+  const t = [...terms.t];
+  t[6 + side] = holder;
+  return { ...terms, t };
+}
+
+export async function handOver(
+  prove: Prove,
+  terms: Terms,
+  side: number,
+  secret: string,
+  holder: string,
+  payment: string,
+  until: number,
+) {
+  const proof = await prove("transfer", {
+    ...terms,
+    side,
+    secret,
+    newKey: holder,
+    payment,
+    until,
+  });
+  const expected = [
+    tradeId(terms),
+    tradeId(withHolder(terms, side, holder)),
+    holder,
+    payment,
+    String(until),
+  ];
+  if (proof.s.join() !== expected.join())
+    throw Error("Transfer proof mismatch");
+  return proof;
 }

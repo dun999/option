@@ -1,14 +1,16 @@
 pragma circom 2.1.6;
 include "common.circom";
+// Pay both traders at the recorded price of the committed market.
 template Settle(){
  signal input t[9];
- signal input expiry;
  signal input deadline;
+ signal input expiry;
  signal input prices[25];
  signal output id;
  signal output buyer;
  signal output seller;
- id <== Terms()(t,expiry,deadline);
+ signal details; signal salt;
+ (details,id,salt) <== Terms()(t,expiry,deadline);
  signal sel[25]; signal matchPrice[25];
  var sum=0;
  for(var i=0;i<25;i++){
@@ -29,7 +31,6 @@ template Settle(){
  signal lt <== LessThan(120)([quotient,t[5]]); signal limited <== t[5]+lt*(quotient-t[5]);
  // Zero in the sealed batch means no observation after recovery. Unwind both legs.
  signal missing <== IsZero()(px); signal payout <== limited+missing*(t[4]-limited);
- buyer <== Poseidon(3)([t[6],id+(1<<128),payout]);
- seller <== Poseidon(3)([t[7],id+(1<<128),t[5]+t[4]-payout]);
+ (buyer,seller) <== Payouts()(t,salt,payout);
 }
-component main {public [expiry,deadline,prices]}=Settle();
+component main {public [expiry,prices]}=Settle();

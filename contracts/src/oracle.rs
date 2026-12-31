@@ -3,9 +3,10 @@
 //! refund if the two still disagree when the observation window closes.
 
 use crate::{
+    config,
     error::{ensure, Error},
     event::{PriceHeld, PriceRecorded},
-    num, save, Key,
+    num, save, Config, Key,
 };
 use soroban_sdk::{
     contracttype, symbol_short, vec, Address, Env, Error as HostError, IntoVal, String, Symbol,
@@ -20,12 +21,8 @@ pub const TICKERS: [&str; 25] = [
 ];
 const MARKETS: u32 = TICKERS.len() as u32;
 const FIAT_START: u32 = 16;
-/// RedStone publishes BTC, ETH and XLM on Testnet. The rest rely on Reflector.
+/// RedStone publishes BTC, ETH and XLM. The rest rely on Reflector.
 const CROSS_CHECKED: u32 = 3;
-
-pub const REFLECTOR_CRYPTO: &str = "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63";
-pub const REFLECTOR_FIAT: &str = "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W";
-pub const REDSTONE: &str = "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3";
 
 pub const INTERVAL: u64 = 300;
 /// How long a missing or disputed price may still arrive. Afterwards it is
@@ -70,15 +67,15 @@ fn micro_dollars(price: u128, scale: u128) -> Option<u64> {
 }
 
 /// Reflector's price at exactly `expiry`, never a neighbouring one.
-fn reflector(e: &Env, market: u32, expiry: u64) -> Option<u64> {
+fn reflector(e: &Env, feeds: &Config, market: u32, expiry: u64) -> Option<u64> {
     let feed = if market < FIAT_START {
-        REFLECTOR_CRYPTO
+        &feeds.crypto_feed
     } else {
-        REFLECTOR_FIAT
+        &feeds.fiat_feed
     };
     let asset = Asset::Other(Symbol::new(e, TICKERS[market as usize]));
     let result = e.try_invoke_contract::<Option<ReflectorPrice>, HostError>(
-        &Address::from_str(e, feed),
+        feed,
         &symbol_short!("price"),
         vec![e, asset.into_val(e), expiry.into_val(e)],
     );
@@ -91,14 +88,14 @@ fn reflector(e: &Env, market: u32, expiry: u64) -> Option<u64> {
     micro_dollars(u128::try_from(observed.price).ok()?, REFLECTOR_SCALE)
 }
 
-/// RedStone's observation closest to `expiry`. It publishes on Testnet about
-/// once an hour, so an exact match is not available.
-fn redstone(e: &Env, market: u32, expiry: u64) -> Option<u64> {
+/// RedStone's observation closest to `expiry`. It publishes about once an hour,
+/// so an exact match is not available.
+fn redstone(e: &Env, feeds: &Config, market: u32, expiry: u64) -> Option<u64> {
     if market >= CROSS_CHECKED {
         return None;
     }
     let result = e.try_invoke_contract::<Vec<RedstonePrice>, HostError>(
-        &Address::from_str(e, REDSTONE),
+        &feeds.reference_feed,
         &Symbol::new(e, "read_price_history"),
         vec![
             e,
@@ -129,14 +126,15 @@ pub fn sample(e: &Env, expiry: u64, start: u32, end: u32) {
     ensure(e, now >= expiry, Error::NotExpired);
     ensure(e, start < end && end <= MARKETS, Error::InvalidMarketRange);
     let window_closed = now - expiry >= WINDOW;
+    let feeds = config(e);
 
     for market in start..end {
         let key = Key::Price(expiry, market);
         if e.storage().persistent().has(&key) {
             continue;
         }
-        let accepted =
-            reflector(e, market, expiry).and_then(|price| match redstone(e, market, expiry) {
+        let accepted = reflector(e, &feeds, market, expiry).and_then(|price| {
+            match redstone(e, &feeds, market, expiry) {
                 Some(reference) if agree(price, reference) => Some((price, 2)),
                 Some(reference) => {
                     PriceHeld {
@@ -149,7 +147,8 @@ pub fn sample(e: &Env, expiry: u64, start: u32, end: u32) {
                     None
                 }
                 None => Some((price, 1)),
-            });
+            }
+        });
         if accepted.is_none() && !window_closed {
             continue;
         }

@@ -1,94 +1,108 @@
-import { useState } from "react";
-import { calls, read } from "../chain";
-import { backup, persist, hasVault, restore } from "../privacy";
+import { useRef, useState } from "react";
+import { StrKey } from "@stellar/stellar-sdk";
+import { network } from "../network";
+import { backup, hasVault, persist, restore } from "../privacy";
 import {
-  fmt,
-  units,
-  newNote,
-  exit,
   commitment,
+  fmt,
+  newNote,
+  STATUS,
+  total,
   tradeId,
+  units,
   type Note,
 } from "../protocol";
+import * as account from "../vault/account";
+import { acceptBid } from "../vault/exits";
+import type { Bid, Deal, Offer, Session, State } from "../vault/model";
 import {
-  client,
-  create,
-  fundWallet,
-  walletSend,
-  recipient,
-} from "../vault/wallet";
-import type { State, Session, Deal } from "../vault/model";
-import { coveringNote, ledger, syncVault, reservedInputs } from "../vault/sync";
-import { openPosition, settlePosition } from "../vault/trades";
-import { short, download } from "./download";
+  gather,
+  InsufficientFunds,
+  withdraw,
+  type Vault,
+} from "../vault/notes";
+import { reservedInputs, syncVault } from "../vault/sync";
+import { openPosition, prepareOpening, settlePosition } from "../vault/trades";
+import { client, create, signer } from "../vault/wallet";
 import { money } from "./charts";
 import type { Login } from "./dialogs";
-import type { useTask } from "./use-task";
+import { download, short } from "./download";
 import type { useNavigation } from "./use-navigation";
 import { useSettlementWatch } from "./use-settlement-watch";
+import type { useTask } from "./use-task";
 
-const STARTING_DEPOSIT = 1000;
+const STARTING_DEPOSIT = units(1000);
+// A new Testnet account gets 10,000 XLM. Keep some for fees and the reserve.
+const STARTING_SWAP = units(9000);
+const FEE_RESERVE = BigInt(units(5));
 
-type Snapshot = { session: Session; balance: number; available: Note[] };
+type Snapshot = {
+  session: Session;
+  public: account.Balances;
+  available: Note[];
+};
 
 export function useVault(
   { run, setBusy, setToast }: ReturnType<typeof useTask>,
   { navigate, setModal }: ReturnType<typeof useNavigation>,
 ) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [amount, setAmount] = useState("1000");
+  // A task runs across many renders and must always see its own last save.
+  const latest = useRef<Snapshot>(undefined);
   const state = snapshot?.session.v;
   const connect = () =>
     setModal(hasVault() ? "Unlock vault" : "Connect wallet");
 
   function current() {
-    if (!snapshot)
+    if (!latest.current)
       throw Error("No local vault. Create one or import a backup.");
-    return snapshot;
+    return latest.current;
   }
+  const vaultState = () => current().session.v;
 
   async function commit(next: Snapshot) {
     await persist(next.session);
+    latest.current = next;
     setSnapshot(next);
-    return next;
   }
 
   // Checkpoint new secrets before sending. A failed relay or interrupted RPC
   // must leave enough information to recover from the encrypted local vault.
   async function save(next: State) {
-    const { session, balance, available } = current();
+    const { session, available, ...rest } = current();
     const reserved = reservedInputs(next.deals);
-    return commit({
+    await commit({
+      ...rest,
       session: { ...session, v: next },
-      balance,
       available: available.filter((n) => !reserved.has(commitment(n))),
     });
   }
 
-  async function sync(session = current().session) {
-    const [{ state, available }, balance] = await Promise.all([
-      syncVault(session.v),
-      read(calls.balance(session.v.address)),
+  const vault: Vault = {
+    state: vaultState,
+    addNotes: (notes) =>
+      save({ ...vaultState(), notes: [...vaultState().notes, ...notes] }),
+  };
+
+  async function sync() {
+    const { address } = vaultState();
+    const [{ state, available }, held] = await Promise.all([
+      syncVault(vaultState(), client.ledger),
+      account.balances(address),
     ]);
+    const { session } = current();
     await commit({
       session: { ...session, v: state },
       available,
-      balance: fmt(balance),
+      public: held,
     });
   }
 
   // Save the note's secret before sending, or an interrupted deposit is lost.
-  async function shield(session: Session, value: string) {
+  async function shield(value: string) {
     const note = newNote(value);
-    const { v } = session;
-    const next = { ...session, v: { ...v, notes: [...v.notes, note] } };
-    await commit({
-      session: next,
-      balance: snapshot?.balance ?? 0,
-      available: snapshot?.available ?? [],
-    });
-    await walletSend(v, note);
-    return next;
+    await vault.addNotes([note]);
+    await account.deposit(vaultState().address, note, signer(vaultState()));
   }
 
   const login = (kind: Login, pass: string, raw?: string) =>
@@ -105,108 +119,142 @@ export function useVault(
         )
       )
         return;
-      await commit({ session, balance: 0, available: [] });
+      await commit({ session, public: {}, available: [] });
       setModal("");
       if (kind !== "Local") {
-        await sync(session);
+        setBusy("Reading the ledger");
+        await sync();
         setToast("Vault unlocked");
         return;
       }
-      // A local wallet only ever holds test credits, so make it ready to trade.
-      setBusy("Funding Testnet wallet");
-      await fundWallet(session.v.address);
-      setBusy("Claiming test USD");
-      await walletSend(session.v);
-      setBusy("Shielding $" + money(STARTING_DEPOSIT, 0));
-      await sync(await shield(session, units(STARTING_DEPOSIT)));
+      // A new local wallet is empty. Testnet pays for it, so make it ready.
+      const { address } = session.v;
+      setBusy(`Creating your ${network.name} account`);
+      await account.createAccount(address);
+      setBusy("Buying USDC on the Stellar exchange");
+      await account.swap(address, BigInt(STARTING_SWAP), signer(session.v));
+      setBusy(`Moving $${money(fmt(STARTING_DEPOSIT), 0)} into your vault`);
+      await shield(STARTING_DEPOSIT);
+      await sync();
       setToast("Wallet ready to trade");
     });
 
   async function choose(minimum: string) {
-    const { available } = await syncVault(current().session.v);
-    const note = coveringNote(available, minimum);
-    if (!note) {
-      navigate("Vault");
-      throw Error(
-        "Shield a single note of at least $" +
-          money(fmt(minimum)) +
-          " to cover this trade.",
-      );
+    try {
+      return await gather(client, vault, BigInt(minimum));
+    } catch (cause) {
+      if (cause instanceof InsufficientFunds) navigate("Vault");
+      throw cause;
     }
-    return note;
   }
 
-  const claim = () =>
-    run("Claiming test USD", async () => {
-      await walletSend(current().session.v);
+  const createAccount = () =>
+    run("Creating your account", async () => {
+      await account.createAccount(vaultState().address);
       await sync();
+      setToast("Your account has 10,000 XLM");
     });
-  const deposit = () =>
-    run("Shielding funds", async () => {
-      await sync(await shield(current().session, units(amount)));
-      setToast("Shielded note received");
-    });
-  const spend = (note: Note) =>
-    run("Proving withdrawal", async () => {
-      const { v } = current().session;
-      const proof = await exit(
-        client.prove,
-        note,
-        await client.recent(),
-        recipient(v),
-      );
-      await client.relay("withdraw", v.address, proof);
+  const buyDollars = (xlm: string) =>
+    run("Buying USDC", async () => {
+      const amount = BigInt(units(xlm));
+      const { xlm: held = 0n } = await account.balances(vaultState().address);
+      if (amount > held - FEE_RESERVE)
+        throw Error(
+          `Keep at least ${fmt(FEE_RESERVE)} XLM in the account for fees.`,
+        );
+      await account.swap(vaultState().address, amount, signer(vaultState()));
       await sync();
-      setToast("Returned to public test USD balance");
+      setToast("USDC received");
+    });
+  const deposit = (amount: string) =>
+    run("Moving USDC into your vault", async () => {
+      await shield(units(amount));
+      await sync();
+      setToast("The money is private now");
+    });
+  const pay = (amount: string, to: string) =>
+    run("Proving the withdrawal", async () => {
+      const recipient = to.trim();
+      const isAccount = StrKey.isValidEd25519PublicKey(recipient);
+      if (!isAccount && !StrKey.isValidContract(recipient))
+        throw Error("Enter a Stellar address that starts with G or C.");
+      if (isAccount && (await account.balances(recipient)).usdc === undefined)
+        throw Error("That account does not accept USDC yet.");
+      await withdraw(client, vault, BigInt(units(amount)), recipient);
+      await sync();
+      setToast("USDC sent");
     });
   const exportBackup = () =>
     run("Exporting", async () => {
       const { session } = current();
       download(await backup(session), short(session.v.address) + ".option");
     });
+
+  async function accept(offer: Offer) {
+    const deal = await prepareOpening(client, vaultState(), offer, choose);
+    await save({ ...vaultState(), deals: [deal, ...vaultState().deals] });
+    navigate("Portfolio");
+    setBusy(`Opening on ${network.name}`);
+    await save(await openPosition(client, vaultState(), deal));
+    await sync();
+    setToast("Position opened");
+  }
+  async function leave(id: string, bid: Bid) {
+    const accepted = await acceptBid(client, vaultState(), id, bid);
+    await save(accepted.state);
+    setBusy(`Closing on ${network.name}`);
+    await client.relay(...accepted.command);
+    await sync();
+    setToast(`$${money(fmt(bid.price))} is in your vault`);
+  }
   const finish = (deal: Deal) =>
     run("Checking expiry", async () => {
       try {
         await settlePosition(client, deal, () => setBusy("Proving settlement"));
       } catch (cause) {
         // The other trader may have settled while this proof was running.
-        if ((await ledger.status(tradeId(deal.terms))) !== 2) throw cause;
+        const status = await client.ledger.status(tradeId(deal.terms));
+        if (status !== STATUS.settled) throw cause;
       }
       await sync();
       setToast("Settlement confirmed");
     });
   const retryOpen = (deal: Deal) =>
     run("Retrying submission", async () => {
-      const next = await openPosition(client, current().session.v, deal, true);
-      const saved = await save(next);
-      await sync(saved.session);
+      await save(await openPosition(client, vaultState(), deal, true));
+      await sync();
     });
 
   useSettlementWatch(state?.deals, () =>
-    run("Position settled. Syncing", async () => {
+    run("A position changed. Syncing", async () => {
       await sync();
-      setToast("Position settled");
+      setToast("Portfolio updated");
     }),
   );
 
   return {
     state,
+    vaultState,
     connect,
     login,
     choose,
     save,
     sync,
+    accept,
+    leave,
     finish,
     retryOpen,
-    lock: () => setSnapshot(undefined),
+    lock() {
+      latest.current = undefined;
+      setSnapshot(undefined);
+    },
     controls: {
-      balance: snapshot?.balance ?? 0,
-      notes: snapshot?.available ?? [],
-      amount,
-      setAmount,
-      claim,
+      held: snapshot?.public ?? {},
+      available: total(snapshot?.available ?? []),
+      createAccount,
+      buyDollars,
       deposit,
-      spend,
+      pay,
       exportBackup,
     },
   };

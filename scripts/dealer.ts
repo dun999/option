@@ -1,28 +1,28 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
-import { Keypair } from "@stellar/stellar-sdk";
-import { calls, read, recentNotes, send } from "../src/chain";
 import { createDealer } from "../src/dealer/dealer";
 import { createDealerServer } from "../src/dealer/http";
-import deployment from "../src/deployment.json";
 import { createMarketCache } from "../src/market-cache";
 import { markets } from "../src/markets";
+import { contractId } from "../src/network";
 import { now } from "../src/protocol";
 import { writePrivateJson } from "../src/server/private-file";
 import { prove } from "../src/server/prover";
+import { balances, deposit, signWith } from "../src/vault/account";
+import { createLedger } from "../src/vault/ledger";
 import { isVault, type State } from "../src/vault/model";
 import { createRelayClient } from "../src/vault/relay-client";
-import { ledger, syncVault } from "../src/vault/sync";
+import { livePrices } from "../src/volatility";
+import { dealerRole, loadEnv, profiles, secretOf } from "./env";
 
-const PORT = Number(process.env.DEALER_PORT ?? 3148);
 const ORIGIN = process.env.ORIGIN ?? "http://127.0.0.1:3147";
+const HOST = process.env.DEALER_HOST ?? "127.0.0.1";
 const MAINTENANCE_MS = 10_000;
 
-const log = (...message: unknown[]) => console.log("Dealer ·", ...message);
-
 // The dealer's notes belong to one deployment, so a redeploy starts fresh.
-function createStore(address: string) {
-  const path = `build/dealer-${deployment.id}.json`;
+function createStore(name: string, address: string) {
+  const path = `build/dealer-${name.toLowerCase()}-${contractId}.json`;
   return {
     load(): State | undefined {
       if (!existsSync(path)) return;
@@ -39,36 +39,56 @@ function createStore(address: string) {
 }
 
 async function run() {
-  if (!process.env.DEALER_SECRET) process.loadEnvFile(".env.local");
-  const secret = process.env.DEALER_SECRET;
-  if (!secret) throw Error("Missing DEALER_SECRET. Run npm run accounts.");
-  const signer = Keypair.fromSecret(secret);
+  loadEnv();
+  const all = profiles();
+  const profile = all.find(({ name }) => name === process.argv[2]);
+  if (!profile)
+    throw Error(
+      `Choose a dealer: ${all.map(({ name }) => name).join(" or ")}.`,
+    );
+  const log = (...message: unknown[]) =>
+    console.log(`${profile.name} ·`, ...message);
+  const signer = secretOf(dealerRole(profile));
   const address = signer.publicKey();
+  const readMarkets = createMarketCache(markets);
   const dealer = createDealer({
+    profile,
     account: {
       address,
-      balance: () => read(calls.balance(address)),
-      faucet: () => send(signer, calls.faucet(address)),
-      deposit: (note) => send(signer, calls.deposit(address, note)),
+      balance: async () => (await balances(address)).usdc ?? 0n,
+      deposit: (note) => deposit(address, note, signWith(signer)),
     },
     client: {
       prove,
-      recent: recentNotes,
-      // Settle through the public relay, so the dealer's address never appears
+      // Send through the public relay, so the dealer's address never appears
       // on a trade.
       relay: createRelayClient(ORIGIN + "/api/relay"),
-      ledger,
+      ledger: createLedger(),
     },
-    sync: (state) => syncVault(state),
-    markets: createMarketCache(markets),
-    store: createStore(address),
+    async market() {
+      const [data, live] = await Promise.all([
+        readMarkets(),
+        livePrices().catch(() => ({})),
+      ]);
+      return { data, live, time: Date.now() };
+    },
+    store: createStore(profile.name, address),
     now,
     log,
   });
 
-  createDealerServer(dealer, now, log).listen(PORT, "127.0.0.1", () =>
-    log(`Quoting on http://127.0.0.1:${PORT}`),
+  const listening = createDealerServer(dealer, profile, now, log).listen(
+    profile.port,
+    HOST,
   );
+  await once(listening, "listening").catch((error) => {
+    throw error.code === "EADDRINUSE"
+      ? Error(
+          `Port ${profile.port} is in use. Stop the other program, or change ${profile.name}'s port in dealers.json.`,
+        )
+      : error;
+  });
+  log(`Quoting on http://${HOST}:${profile.port}`);
   while (true) {
     await dealer
       .maintain()

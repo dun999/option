@@ -1,29 +1,38 @@
 import { writeFileSync } from "node:fs";
 import { StrKey } from "@stellar/stellar-sdk";
+import { recipientContext } from "../src/chain";
 import {
+  agreeToClose,
   commitment,
-  exit,
   fund,
+  handOver,
   key,
   MARKET_COUNT,
   newNote,
-  nf,
   outcome,
+  output,
   payoutSalt,
   random,
+  saleContext,
   settle,
+  spend,
   tradeId,
   units,
+  withHolder,
+  type Output,
   type Proof,
   type Terms,
 } from "../src/protocol";
 import { prove } from "../src/server/prover";
+import { NoteTree } from "../src/tree";
 
 // Write real proofs for the contract's Rust tests, so that they check the
 // deployed verification keys and both Poseidon implementations against the
 // app. Run again only when a circuit or its keys change.
 const OUTPUT = "contracts/src/fixture.rs";
 const EXPIRY = 1_800_000_000;
+const DEADLINE = EXPIRY - 600;
+const UNTIL = EXPIRY - 300;
 
 const bytes32 = (value: string | number) =>
   `"${BigInt(value).toString(16).padStart(64, "0")}"`;
@@ -44,12 +53,45 @@ async function run() {
       random(),
     ],
     expiry: EXPIRY,
-    deadline: EXPIRY - 600,
+    deadline: DEADLINE,
   };
-  const notes = [newNote(units(1000)), newNote(units(1000))];
-  const ring = notes.map(commitment);
-  const buyer = await fund(prove, terms, 0, notes[0], ring);
-  const seller = await fund(prove, terms, 1, notes[1], ring);
+  // The buyer, the seller and somebody who takes over the buyer's side.
+  const notes = [1000, 1000, 1000].map((value) => newNote(units(value)));
+  const tree = new NoteTree(notes.flatMap((note) => [commitment(note), "0"]));
+  const deposited = tree.root;
+  const [buyer, seller] = await Promise.all([
+    fund(prove, terms, 0, [notes[0]], tree),
+    fund(prove, terms, 1, [notes[1]], tree),
+  ]);
+
+  // Close early with $40 for the buyer.
+  const closing = await Promise.all(
+    secrets.map((secret, side) =>
+      agreeToClose(prove, terms, side, secret, units(40), UNTIL),
+    ),
+  );
+
+  // Sell the buyer's side for $25.
+  const heir = random();
+  const next = withHolder(terms, 0, key(heir));
+  const payment = newNote(units(25));
+  const purchase = await spend(
+    prove,
+    [notes[2]],
+    tree,
+    0n,
+    await saleContext(tradeId(next), UNTIL),
+    [payment, newNote(units(975))].map(output) as [Output, Output],
+  );
+  const handover = await handOver(
+    prove,
+    terms,
+    0,
+    secrets[0],
+    key(heir),
+    commitment(payment),
+    UNTIL,
+  );
 
   // The buyer's $50 payout at $55,000. Every other market is at $1.
   const prices = Array<string>(MARKET_COUNT).fill(units(1));
@@ -59,19 +101,28 @@ async function run() {
     salt: payoutSalt(terms),
     value: outcome(terms, prices[0], side),
   }));
-  const settlement = await settle(prove, terms, prices);
-  const refund = await settle(prove, terms, Array(MARKET_COUNT).fill("0"));
-  const recipient = Buffer.alloc(32, 7);
-  const withdrawal = await exit(
+  const [settlement, refund, nextSettlement] = await Promise.all([
+    settle(prove, terms, prices),
+    settle(prove, terms, Array(MARKET_COUNT).fill("0")),
+    settle(prove, next, prices),
+  ]);
+
+  // Join the payout with the change and withdraw $60 of the $1,040.
+  tree.add([buyer.change, seller.change].map(commitment));
+  tree.add(payouts.map(commitment));
+  const recipient = StrKey.encodeContract(Buffer.alloc(32, 7));
+  const withdrawal = await spend(
     prove,
-    payouts[0],
-    payouts.map(commitment),
-    recipient,
+    [payouts[0], buyer.change],
+    tree,
+    BigInt(units(60)),
+    await recipientContext(recipient),
+    [newNote(units(980)), newNote("0")].map(output) as [Output, Output],
   );
 
   const deposits = notes.map(
     (note) =>
-      `Deposit { owner: ${bytes32(key(note.secret))}, salt: ${bytes32(note.salt)}, value: ${note.value}, note: ${bytes32(commitment(note))}, nullifier: ${bytes32(nf(note))} }`,
+      `Deposit { owner: ${bytes32(key(note.secret))}, salt: ${bytes32(note.salt)}, value: ${note.value}, note: ${bytes32(commitment(note))} }`,
   );
   writeFileSync(
     OUTPUT,
@@ -87,21 +138,33 @@ pub struct Deposit {
     pub salt: &'static str,
     pub value: u64,
     pub note: &'static str,
-    pub nullifier: &'static str,
 }
 
 pub const TRADE: &str = ${bytes32(tradeId(terms))};
-pub const EXPIRY: u64 = ${terms.expiry};
-pub const DEADLINE: u64 = ${terms.deadline};
-pub const DEPOSITS: [Deposit; 2] = [${deposits.join(", ")}];
+pub const EXPIRY: u64 = ${EXPIRY};
+pub const DEADLINE: u64 = ${DEADLINE};
+/// The early close and the sale stand until this time.
+pub const UNTIL: u64 = ${UNTIL};
+pub const DEPOSITS: [Deposit; 3] = [${deposits.join(", ")}];
+/// The app's root after the three deposits.
+pub const DEPOSITED_ROOT: &str = ${bytes32(deposited)};
 pub const BUYER: Proof = ${proofValue(buyer.proof)};
 pub const SELLER: Proof = ${proofValue(seller.proof)};
 /// BTC at $55,000 and every other market at $1.
 pub const SETTLEMENT: Proof = ${proofValue(settlement)};
 /// Every market without a price.
 pub const REFUND: Proof = ${proofValue(refund)};
-pub const RECIPIENT: &str = "${StrKey.encodeEd25519PublicKey(recipient)}";
-pub const PAYOUT: u64 = ${payouts[0].value};
+/// Both sides agree on $40 for the buyer.
+pub const CLOSE_BUYER: Proof = ${proofValue(closing[0])};
+pub const CLOSE_SELLER: Proof = ${proofValue(closing[1])};
+/// The buyer hands over to a new holder, who pays $25.
+pub const HANDOVER: Proof = ${proofValue(handover)};
+pub const PURCHASE: Proof = ${proofValue(purchase)};
+pub const NEXT_TRADE: &str = ${bytes32(tradeId(next))};
+pub const NEXT_SETTLEMENT: Proof = ${proofValue(nextSettlement)};
+/// $60 from the buyer's payout and change, after the settlement.
+pub const RECIPIENT: &str = "${recipient}";
+pub const WITHDRAWN: u64 = ${units(60)};
 pub const WITHDRAWAL: Proof = ${proofValue(withdrawal)};
 `,
   );

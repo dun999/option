@@ -1,92 +1,106 @@
-import { request, offer } from "../privacy";
+import { reply, request } from "../privacy";
 import {
   fund,
-  now,
-  parseTrade,
-  random,
   key,
-  tradeId,
-  settle,
+  now,
+  other,
+  parseTrade,
   PRICE_LIMIT,
+  random,
+  settle,
+  stake,
+  STATUS,
+  tradeId,
+  type Side,
   type Terms,
-  type Note,
-  type Prove,
 } from "../protocol";
-import type { Relay } from "./relay-client";
-import type { State, Deal, RequestData, Offer } from "./model";
-import type { Ledger } from "./sync";
+import type { Deal, Offer, Request, State } from "./model";
+import type { Choose, Client } from "./notes";
 
-type ChooseNote = (minimum: string) => Promise<Note>;
+// Ask for a price as the buyer (side 0) or the seller (side 1) of an option.
+export const askToOpen = (state: State, draft: Terms, side: Side) =>
+  request(state, "open", side, draft);
 
-// The browser and the dealer run the same trade steps with their own prover
-// and route to the fee sponsor.
-export type Client = {
-  prove: Prove;
-  recent: () => Promise<string[]>;
-  relay: Relay;
-  ledger: Pick<Ledger, "status" | "prices">;
+const withKey = (terms: Terms, side: Side, key: string): Terms => {
+  const t = [...terms.t];
+  t[6 + side] = key;
+  return { ...terms, t };
 };
 
-export async function prepareQuote(
-  { prove, recent }: Client,
+// Answer somebody's request from the other side, with collateral behind it.
+export async function quoteOpening(
+  { prove }: Pick<Client, "prove">,
   state: State,
+  asked: Request,
   draft: Terms,
-  invitation: RequestData | undefined,
-  choose: ChooseNote,
+  choose: Choose,
 ) {
-  if (!invitation) return request(state, draft);
-  if (now() >= invitation.terms.deadline) throw Error("Request expired");
+  const side = other(asked.side);
   const secret = random();
-  const terms = { ...draft, t: [...draft.t] };
-  terms.t[6] = parseTrade(invitation.terms).buyerKey;
-  terms.t[7] = key(secret);
-  const input = await choose(parseTrade(terms).cap);
-  const { proof, change } = await fund(prove, terms, 1, input, await recent());
-  const code = await offer(invitation, { terms, proof });
-  const deal: Deal = { terms, secret, change, input, status: 0, side: 1 };
-  return { code, state: { ...state, deals: [deal, ...state.deals] } };
+  const terms = withKey(
+    withKey(draft, asked.side, asked.id),
+    side,
+    key(secret),
+  );
+  const { notes, tree } = await choose(stake(terms, side));
+  const { proof, change } = await fund(prove, terms, side, notes, tree);
+  const offer: Offer = { kind: "open", side: asked.side, terms, proof };
+  const deal: Deal = {
+    terms,
+    side,
+    secret,
+    status: STATUS.unknown,
+    inputs: notes,
+    change,
+    until: terms.deadline,
+    exits: [],
+  };
+  return {
+    code: await reply(asked, offer),
+    state: { ...state, deals: [deal, ...state.deals] },
+  };
 }
 
 export async function prepareOpening(
-  { prove, recent }: Client,
+  { prove }: Pick<Client, "prove">,
   state: State,
-  reply: Offer,
-  choose: ChooseNote,
+  { terms, side, proof: theirs }: Offer,
+  choose: Choose,
 ): Promise<Deal> {
-  const { terms, proof: seller } = reply;
-  const trade = parseTrade(terms);
   const id = tradeId(terms);
   if (state.deals.some((deal) => tradeId(deal.terms) === id))
-    throw Error("Already saved. Check Portfolio and sync before retrying.");
-  const request = state.requests[trade.buyerKey];
-  if (!request) throw Error("Unexpected quote");
-  const input = await choose(trade.premium);
-  const { change, proof } = await fund(prove, terms, 0, input, await recent());
+    throw Error("Already saved. Check Portfolio and sync before you retry.");
+  const pending = state.requests[terms.t[6 + side]];
+  if (!pending) throw Error("This offer is for another vault.");
+  const { notes, tree } = await choose(stake(terms, side));
+  const { change, proof } = await fund(prove, terms, side, notes, tree);
   return {
     terms,
-    side: 0,
-    secret: request.secret,
+    side,
+    secret: pending.secret,
+    status: STATUS.unknown,
+    inputs: notes,
     change,
-    input,
-    status: 0,
-    retry: [proof, seller],
+    until: terms.deadline,
+    opening: side === 0 ? [proof, theirs] : [theirs, proof],
+    exits: [],
   };
 }
 
 export async function openPosition(
-  { relay, ledger }: Client,
+  { relay, ledger }: Pick<Client, "relay" | "ledger">,
   state: State,
   candidate: Deal,
   retry = false,
-) {
+): Promise<State> {
   // Use the saved proof pair even when the caller held an older snapshot.
   const id = tradeId(candidate.terms);
   const deal = state.deals.find((item) => tradeId(item.terms) === id);
-  if (!deal?.retry) throw Error("Missing saved opening");
-  if (deal.status !== 0) return state;
-  if (deal.terms.deadline <= now()) throw Error("Quote expired");
-  if (retry && (await ledger.status(id)) !== 0) return state;
-  const hash = await relay("open", ...deal.retry);
+  if (!deal?.opening) throw Error("Missing saved opening");
+  if (deal.status !== STATUS.unknown) return state;
+  if (deal.until <= now()) throw Error("Quote expired");
+  if (retry && (await ledger.status(id)) !== STATUS.unknown) return state;
+  const hash = await relay("open", ...deal.opening);
   return {
     ...state,
     deals: state.deals.map((item) =>
@@ -97,7 +111,7 @@ export async function openPosition(
 
 export async function settlePosition(
   { prove, relay, ledger }: Client,
-  { terms }: Deal,
+  { terms }: Pick<Deal, "terms">,
   onProving: () => void = () => {},
 ) {
   const { market, expiry } = parseTrade(terms);

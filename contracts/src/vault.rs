@@ -1,99 +1,88 @@
-//! Public test balances and shielded notes. A note is a Poseidon commitment to
-//! an owner, a salt and a value. Spending one publishes its nullifier.
+//! Real dollars go in and out here. A note is a Poseidon commitment to an
+//! owner, a salt and a value. Spending one publishes its nullifier, which
+//! nobody can link to the note.
 
 use crate::{
-    amount,
+    amount, config,
     error::{ensure, Error},
-    num, save, signal, Key,
+    num, save, signal, tree, verifier, Key,
 };
-use soroban_poseidon::poseidon_hash;
-use soroban_sdk::{crypto::bn254::Bn254Fr as Fr, vec, xdr::ToXdr, Address, Env, Vec, U256};
+use soroban_poseidon::{poseidon_hash, Field};
+use soroban_sdk::{
+    crypto::bn254::Bn254Fr as Fr, token::TokenClient, vec, xdr::ToXdr, Address, Bytes, BytesN, Env,
+    Vec, U256,
+};
 
 /// The circuits accept values below 2^60 micro-dollars.
 const VALUE_LIMIT: u64 = 1 << 60;
-/// Each proof hides its note among this many candidates.
-const RING: u32 = 4;
-/// How many recent notes wallets can draw candidates from.
-const RECENT: u32 = 32;
+/// Stellar assets have seven decimals and notes have six.
+pub const TOKEN_UNITS: i128 = 10;
 
-pub fn balance(e: &Env, user: Address) -> u64 {
-    e.storage()
-        .persistent()
-        .get(&Key::Balance(user))
-        .unwrap_or(0)
-}
+/// A proof's context starts with its purpose, so a payment for a position can
+/// never be used as a withdrawal.
+pub const WITHDRAWAL: u8 = 0;
+pub const PURCHASE: u8 = 1;
 
-pub fn credit(e: &Env, user: Address, value: u64) {
-    let total = balance(e, user.clone()) + value;
-    save(e, Key::Balance(user), total);
+fn pay(e: &Env, from: &Address, to: &Address, value: u64) {
+    let token = TokenClient::new(e, &config(e).token);
+    let result = token.try_transfer(from, to, &(i128::from(value) * TOKEN_UNITS));
+    ensure(e, matches!(result, Ok(Ok(()))), Error::PaymentFailed);
 }
 
 pub fn deposit(e: &Env, user: Address, owner: U256, salt: U256, value: u64) -> U256 {
     user.require_auth();
     ensure(e, value > 0 && value < VALUE_LIMIT, Error::InvalidAmount);
-    // Payout notes use salts of 2^128 and above, so a deposit cannot take the
-    // place of one.
-    ensure(e, salt.to_u128().is_some(), Error::InvalidSignals);
-    let available = balance(e, user.clone());
-    ensure(e, value <= available, Error::InsufficientBalance);
-
+    let order = Fr::modulus(e);
+    ensure(e, owner < order && salt < order, Error::InvalidSignals);
+    pay(e, &user, &e.current_contract_address(), value);
     let note = poseidon_hash::<4, Fr>(e, &vec![e, owner, salt, num(e, value)]);
-    save(e, Key::Balance(user), available - value);
-    issue(e, note.clone());
+    tree::insert(e, note.clone(), num(e, 0));
     note
 }
 
-pub fn recent(e: &Env) -> Vec<U256> {
-    e.storage()
-        .persistent()
-        .get(&Key::Recent)
-        .unwrap_or(Vec::new(e))
+pub fn is_spent(e: &Env, nullifier: U256) -> bool {
+    e.storage().persistent().has(&Key::Spent(nullifier))
 }
 
-pub fn is_unspent(e: &Env, note: U256, nullifier: U256) -> bool {
-    let store = e.storage().persistent();
-    store.has(&Key::Note(note)) && !store.has(&Key::Spent(nullifier))
-}
-
-pub fn issue(e: &Env, note: U256) {
-    let key = Key::Note(note.clone());
-    ensure(e, !e.storage().persistent().has(&key), Error::NoteExists);
-    save(e, key, true);
-
-    let mut notes = recent(e);
-    if notes.len() >= RECENT {
-        notes.pop_front();
+/// Mark the two notes behind a proof as spent. The proof shows that both are
+/// in the tree with this root.
+pub fn nullify(e: &Env, signals: &Vec<U256>, first: u32, root: u32) {
+    let known = tree::is_known(e, signal(e, signals, root));
+    ensure(e, known, Error::UnknownRoot);
+    let nullifiers = [first, first + 1].map(|i| signal(e, signals, i));
+    for nullifier in nullifiers.clone() {
+        ensure(e, !is_spent(e, nullifier.clone()), Error::NoteSpent);
+        save(e, Key::Spent(nullifier), true);
     }
-    notes.push_back(note);
-    save(e, Key::Recent, notes);
+    tree::log_nullifiers(e, nullifiers);
 }
 
-/// Spend the note behind a nullifier. The proof shows it is one of the
-/// candidates starting at `candidates`, so every candidate must exist.
-pub fn spend(e: &Env, signals: &Vec<U256>, nullifier: u32, candidates: u32) {
-    let spent = Key::Spent(signal(e, signals, nullifier));
-    ensure(e, !e.storage().persistent().has(&spent), Error::NoteSpent);
-    for i in candidates..candidates + RING {
-        let note = Key::Note(signal(e, signals, i));
-        ensure(e, e.storage().persistent().has(&note), Error::UnknownNote);
-    }
-    save(e, spent, true);
+/// Two 16-byte halves of a hash, small enough to be public signals.
+pub fn context(e: &Env, purpose: u8, subject: &Bytes) -> [U256; 2] {
+    let mut data = Bytes::from_array(e, &[purpose]);
+    data.append(subject);
+    let digest = e.crypto().sha256(&data).to_array();
+    [0, 16].map(|at| {
+        let half: [u8; 16] = digest[at..at + 16].try_into().unwrap();
+        U256::from_u128(e, u128::from_be_bytes(half))
+    })
 }
 
-pub fn withdraw(e: &Env, to: Address, signals: &Vec<U256>) {
-    // The proof names its recipient as two 16-byte halves of an account key,
-    // so nobody can redirect a withdrawal. Contract addresses are shorter.
-    let xdr = to.clone().to_xdr(e);
-    ensure(e, xdr.len() == 44, Error::WrongRecipient);
-    for i in 0..2 {
-        let half: [u8; 16] = xdr.slice(12 + i * 16..28 + i * 16).try_into().unwrap();
-        let expected = U256::from_u128(e, u128::from_be_bytes(half));
-        ensure(
-            e,
-            signal(e, signals, i + 6) == expected,
-            Error::WrongRecipient,
-        );
+pub fn has_context(e: &Env, signals: &Vec<U256>, expected: &[U256; 2]) -> bool {
+    signal(e, signals, 6) == expected[0] && signal(e, signals, 7) == expected[1]
+}
+
+/// Signals: two nullifiers, two new notes, tree root, public amount, then the
+/// context in two halves.
+pub fn spend(e: &Env, to: Address, proof: BytesN<256>, s: &Vec<U256>) {
+    // The proof names its recipient, so nobody can redirect the money.
+    let expected = context(e, WITHDRAWAL, &to.clone().to_xdr(e));
+    ensure(e, has_context(e, s, &expected), Error::WrongRecipient);
+    verifier::check(e, verifier::SPEND, proof, s);
+    nullify(e, s, 0, 4);
+    tree::insert(e, signal(e, s, 2), signal(e, s, 3));
+    let value = amount(e, s, 5);
+    if value > 0 {
+        pay(e, &e.current_contract_address(), &to, value);
     }
-    spend(e, signals, 0, 2);
-    credit(e, to, amount(e, signals, 1));
 }

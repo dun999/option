@@ -673,7 +673,8 @@ textarea {
   font-size: 15px;
   line-height: 1.55;
 }
-.box .inputBox {
+/* Line up the last field and button of both panes. */
+.box > .last {
   margin-top: auto;
 }
 .title > svg {
@@ -793,6 +794,43 @@ textarea {
 }
 .order h2 {
   margin-bottom: 8px;
+}
+/* Quotes side by side, the best one first */
+.answers {
+  display: grid;
+  gap: 8px;
+}
+.answers label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-large);
+  cursor: pointer;
+}
+.answers label:hover {
+  background: var(--pale);
+}
+.answers label.selected {
+  border-color: var(--accent);
+}
+.answers label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.answers input {
+  accent-color: var(--accent);
+}
+.answers b {
+  margin-left: auto;
+  font-size: 18px;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+.listing.placeholder {
+  height: 66px;
 }
 .notice {
   position: fixed;

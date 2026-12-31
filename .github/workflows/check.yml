@@ -35,6 +35,28 @@ jobs:
           node scripts/layout.mjs --offline
           node scripts/motion.mjs
 
+  keys:
+    name: Proving keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Downloads the public powers of tau and one drand round.
+      - run: npm run ceremony verify
+
+  container:
+    name: Container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t option .
+
   contract:
     name: Contract
     runs-on: ubuntu-latest

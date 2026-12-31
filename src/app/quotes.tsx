@@ -45,10 +45,10 @@ export function Quotes({
   return (
     <div className="columns">
       <section className="box">
-        <h2>Open an invitation</h2>
+        <h2>Open a code</h2>
         <p>
-          Paste a request to respond as a seller, or a seller’s reply to review
-          their terms.
+          Paste a request to answer it with a price, or a reply to your own
+          request to review it.
         </p>
         <textarea
           placeholder="Paste private code"
@@ -68,7 +68,7 @@ export function Quotes({
         </div>
         <p>
           Send codes over a trusted channel. Anyone with a request code can read
-          the request. Replies are encrypted to the buyer.
+          the request. Only the vault that asked can read a reply.
         </p>
         {links.map(({ label, code }, index) => (
           <div className="line" key={links.length - index}>

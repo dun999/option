@@ -1,4 +1,5 @@
 import { networkPassphrase } from "../chain";
+import { network as current } from "../network";
 
 // Varial is the browser extension formerly called Freighter. Both answer the
 // same messages. A local wallet never loads this.
@@ -24,7 +25,7 @@ export async function connect() {
   if (!address) throw Error("Unlock Varial, then connect again.");
   const network = answer(await varial.getNetwork());
   if (network.networkPassphrase !== networkPassphrase)
-    throw Error("Switch Varial to Testnet, then connect again.");
+    throw Error(`Switch Varial to ${current.name}, then connect again.`);
   return address;
 }
 

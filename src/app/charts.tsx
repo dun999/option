@@ -204,7 +204,7 @@ export function Price({
             )}
           </svg>
         ) : (
-          <div className="muted">No verified price history</div>
+          <div className="muted">Waiting for live prices</div>
         )}
         {hover !== undefined && data[ix] && (
           <span className="tip" style={{ left: Math.min(w - 150, x(ix) + 10) }}>
@@ -221,12 +221,15 @@ export function Payoff({
   put,
   cap,
   premium,
+  side = 0,
 }: {
   strike: number;
   qty: number;
   put: boolean;
   cap: number;
   premium: number;
+  // The buyer (0) or the seller (1), whose result is the exact opposite.
+  side?: 0 | 1;
 }) {
   const { w, h, hover, ...bind } = usePlot();
   if (!qty || !strike || premium >= cap || !premium || !cap)
@@ -242,18 +245,27 @@ export function Payoff({
     ? Math.max(0, limit - (cap / qty) * 0.25)
     : Math.max(0, strike - (cap / qty) * 0.45);
   const hi = put ? strike + (cap / qty) * 0.45 : limit + (cap / qty) * 0.25;
+  const [most, least] =
+    side === 0 ? [cap - premium, -premium] : [premium, premium - cap];
   const left = w < 520 ? 43 : 66,
     right = w - 10,
     top = 26,
     bottom = h - 31;
   const x = (p: number) => left + ((p - lo) / (hi - lo)) * (right - left);
-  const y = (v: number) => top + ((cap - premium - v) / cap) * (bottom - top);
-  // A small premium puts the loss line almost on zero. Keep the labels apart.
+  const y = (v: number) => top + ((most - v) / cap) * (bottom - top);
+  // A small premium puts its line almost on zero. Keep the labels apart.
   const labelY = (v: number) =>
-    v < 0 ? Math.max(y(v) + 4, y(0) + 18) : y(v) + 4;
-  const calc = (p: number) =>
-    Math.max(0, Math.min(cap, (p - strike) * qty * sign)) - premium;
-  const outline = (a: number, b: number, color: string) => {
+    v < 0
+      ? Math.max(y(v) + 4, y(0) + 18)
+      : v > 0
+        ? Math.min(y(v) + 4, y(0) - 10)
+        : y(0) + 4;
+  const calc = (p: number) => {
+    const payout = Math.max(0, Math.min(cap, (p - strike) * qty * sign));
+    return side === 0 ? payout - premium : premium - payout;
+  };
+  const outline = (a: number, b: number) => {
+    const color = calc((a + b) / 2) < 0 ? red : green;
     const p = [a, ...[strike, limit].filter((i) => i > a && i < b), b];
     const path = p
       .map((v, i) => (i ? "L" : "M") + x(v) + " " + y(calc(v)))
@@ -283,7 +295,7 @@ export function Payoff({
   return (
     <div {...bind} className="payPlot plot">
       <svg width={w} height={h}>
-        {[cap - premium, 0, -premium].map((v) => (
+        {[most, 0, least].map((v) => (
           <g key={v}>
             <text
               x="1"
@@ -312,8 +324,8 @@ export function Payoff({
             </text>
           );
         })}
-        {outline(lo, b, put ? green : red)}
-        {outline(b, hi, put ? red : green)}
+        {outline(lo, b)}
+        {outline(b, hi)}
         {be > 0 && (
           <g>
             <path

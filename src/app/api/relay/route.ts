@@ -1,17 +1,17 @@
-import { Keypair } from "@stellar/stellar-sdk";
-import { send } from "../../../chain";
 import { now } from "../../../protocol";
 import { createRelay } from "../../../server/relay";
 import { scheduleSnapshot } from "../../../server/snapshots";
+import { sponsoredSend } from "../../../server/sponsors";
 
-const relay = createRelay(now, scheduleSnapshot);
+const send = sponsoredSend();
+const relay = send && createRelay(now, scheduleSnapshot, send);
 
 export async function POST(req: Request) {
-  const secret = process.env.SPONSOR_SECRET;
-  if (!secret)
-    return Response.json(
-      { error: "Run the Testnet account setup to enable sponsorship" },
+  return (
+    relay?.(req) ??
+    Response.json(
+      { error: "This server has no fee sponsor. Run npm run accounts." },
       { status: 503 },
-    );
-  return relay(req, (operation) => send(Keypair.fromSecret(secret), operation));
+    )
+  );
 }

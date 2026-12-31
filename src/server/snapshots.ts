@@ -1,6 +1,6 @@
 import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import deployment from "../deployment.json";
+import { contractId } from "../network";
 import {
   EXPIRY_INTERVAL_SECONDS,
   PRICE_LIMIT,
@@ -9,7 +9,7 @@ import {
 
 // One empty marker per public expiry. The keeper must not learn the market,
 // wallet, or any of the private terms. Both processes run from the repo root.
-export const snapshotDirectory = join("build", "expiries", deployment.id);
+export const snapshotDirectory = join("build", "expiries", contractId);
 
 export function isExpiry(value: unknown): value is number {
   return (

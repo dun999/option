@@ -8,10 +8,20 @@ import {
   units,
   fmt,
   isTerms,
+  other,
+  pot,
+  type Side,
   type Terms,
 } from "./protocol";
-import type { Data, PricePoint } from "./market-data";
-import { dealerPremium } from "./pricing";
+import type { Request } from "./vault/model";
+import type { Data } from "./market-data";
+import {
+  cappedOption,
+  deviation,
+  estimatePrice,
+  fairValue,
+  volatilityUntil,
+} from "./pricing";
 
 // Hours until expiry. The shortest lets a whole trade finish within minutes.
 export const DURATIONS = [1 / 12, 1, 4, 24, 168, 720] as const;
@@ -28,9 +38,11 @@ export const spotStrike = (spot: number) =>
 export function initialTicket(): Ticket {
   return {
     i: 0,
+    side: 0,
     put: false,
     term: DURATIONS[0],
-    strike: "45000",
+    // Set to the live price as soon as it is known.
+    strike: "",
     exposure: "10000",
     premium: "20",
     cap: "100",
@@ -65,6 +77,8 @@ export function expiration(index: number, term: number, time: number) {
 }
 export type Ticket = {
   i: number;
+  // Buy the option (0) or sell it (1).
+  side: Side;
   put: boolean;
   term: number;
   strike: string;
@@ -78,7 +92,7 @@ export type Ticket = {
 // A response starts with the exact quantity and timestamp in the invitation.
 // Editing one field must not reprice the other when the oracle ticks.
 export function responseTicket(
-  terms: Terms,
+  { terms, side }: Pick<Request, "terms" | "side">,
   spot: number,
   time: number,
 ): Ticket {
@@ -98,6 +112,7 @@ export function responseTicket(
   )[0];
   return {
     i,
+    side: other(side),
     term,
     put,
     strike: String(fmt(strike)),
@@ -127,28 +142,76 @@ export function ticketValues(
   return { exposure, quantity, expiry };
 }
 
-// What the dealer would charge at the latest price. The firm quote can differ
-// if the oracle updates first.
-export function estimatePremium(
-  ticket: Ticket,
-  points: PricePoint[],
-  time: number,
-) {
-  const spot = points.at(-1)?.[1] ?? 0;
+// What dealers would charge or pay at the latest price. Their firm quotes
+// differ a little, because each has its own view of risk.
+export function estimatePremium(ticket: Ticket, data: Data, time: number) {
+  const ticker = tickers[ticket.i];
+  const spot = data.series[ticker]?.at(-1)?.[1];
+  const volatility = data.volatility?.[ticker];
+  if (!spot || !volatility) return "0";
   const { quantity, expiry } = ticketValues(ticket, spot, time, false);
   if (!(+ticket.strike > 0 && +ticket.cap > 0) || quantity === "0") return "0";
-  const premium = dealerPremium(
-    ticket.i,
-    {
-      put: ticket.put,
-      strike: units(ticket.strike),
-      quantity,
-      cap: units(ticket.cap),
-    },
-    points,
-    expiry - time / 1000,
+  const option = cappedOption({
+    put: ticket.put,
+    strike: units(ticket.strike),
+    quantity,
+    cap: units(ticket.cap),
+  });
+  const seconds = expiry - time / 1000;
+  return String(
+    fmt(estimatePrice(option, spot, volatility, seconds, ticket.side === 1)),
   );
-  return String(fmt(premium));
+}
+
+// An at-the-money trade in one market with a cap it can realistically reach:
+// two standard deviations away.
+export const EXAMPLE_EXPOSURE = 1000;
+export function exampleTicket(
+  i: number,
+  put: boolean,
+  data: Data,
+  time: number,
+): Ticket | undefined {
+  const ticker = tickers[i];
+  const spot = data.series[ticker]?.at(-1)?.[1];
+  const volatility = data.volatility?.[ticker];
+  if (!spot || !volatility) return;
+  const term = 168;
+  const annual = volatilityUntil(volatility, term * 3600);
+  const reach = 2 * deviation(annual, term * 3600);
+  const ticket: Ticket = {
+    i,
+    side: 0,
+    put,
+    term,
+    strike: spotStrike(spot),
+    exposure: String(EXAMPLE_EXPOSURE),
+    premium: "0",
+    cap: String(+(EXAMPLE_EXPOSURE * reach).toPrecision(2)),
+  };
+  const premium = estimatePremium(ticket, data, time);
+  return +premium > 0 && +premium < +ticket.cap
+    ? { ...ticket, premium }
+    : undefined;
+}
+
+// What a position is worth now without any dealer's margin, in dollars. The
+// seller's side is worth the rest of the money in the trade.
+export function positionValue(
+  terms: Terms,
+  side: Side,
+  data: Data,
+  time: number,
+) {
+  const trade = parseTrade(terms);
+  const ticker = tickers[trade.market];
+  const spot = data.series[ticker]?.at(-1)?.[1];
+  const volatility = data.volatility?.[ticker];
+  if (!spot || !volatility || !allowed(data, trade.market, time)) return;
+  const seconds = trade.expiry - time / 1000;
+  const annual = volatilityUntil(volatility, seconds);
+  const value = fairValue(cappedOption(trade), spot, annual, seconds);
+  return side === 0 ? value : fmt(pot(terms)) - value;
 }
 
 // Build exactly the values shown by the ticket. Expiry is in ledger seconds,

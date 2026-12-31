@@ -1,10 +1,10 @@
 # Option
 
-**An options venue on Stellar where the terms of each trade stay private.** Buy a call or put on crypto, forex or gold. A dealer quotes a firm price in seconds, both sides lock their money in a Soroban contract, and the contract pays out at expiry. The public ledger never shows the asset, direction, strike, size, premium or payout.
+**An options venue on Stellar where the terms of each trade stay private.** Buy or sell a call or put on crypto, forex or gold. Dealers compete with firm prices in seconds, both sides lock USDC in a Soroban contract, and the contract pays out at expiry. You can also leave early. The public ledger never shows the asset, direction, strike, size, premium or payout.
 
 On a public venue, anyone can read a hedge and trade against it. Option uses zero-knowledge proofs so that the contract can check a trade without learning it.
 
-[Run it](#run-it) · [Make a trade](#make-a-trade) · [Verify it on Testnet](#verify-it-on-testnet) · [How it works](#how-it-works) · [What is unfinished](#what-is-unfinished)
+[Run it](#run-it) · [Make a trade](#make-a-trade) · [Verify it on Testnet](#verify-it-on-testnet) · [How it works](#how-it-works) · [Limits](#limits)
 
 ![A settled Testnet trade on the home page, with its private terms beside the public transaction](docs/ledger-view.png)
 
@@ -19,58 +19,59 @@ npm ci
 npm run live
 ```
 
-`npm run live` creates disposable Testnet accounts, builds the app and starts three processes: the website with its fee relay, the price keeper and the dealer. Within about 30 seconds it prints **Open http://127.0.0.1:3147/market#trade**. Press `Ctrl+C` to stop everything.
+`npm run live` creates disposable Testnet accounts, buys Testnet USDC for the dealers, builds the app and starts the website, the price keeper and two dealers. When everything is ready it prints **Open http://127.0.0.1:3147/market#trade**. Press `Ctrl+C` to stop everything.
 
-To look around without creating accounts, run `npm run preview` instead. The dealer then shows as offline.
+To look around without creating accounts, run `npm run preview` instead. The dealers then show as offline.
 
 ## Make a trade
 
-One person can finish a whole trade in **6 to 11 minutes**. Most of that is waiting for a five-minute option to expire.
-
-1. Open [the ticket](http://127.0.0.1:3147/market#trade). It starts with a five-minute BTC call at the current price. Select **Get a firm quote**.
-2. Enter a passphrase of 10 or more characters and choose **Create local Testnet wallet**. The app gets test XLM, claims test USD and shields $1,000. This took 14 to 18 seconds in our runs.
-3. Select **Get a firm quote** again. The dealer prices the trade and proves its collateral in 3 to 5 seconds. Its price is firm for two minutes.
-4. Select **Accept and pay**. Your browser proves that you can pay the premium, and one transaction opens both sides.
+1. Open [the ticket](http://127.0.0.1:3147/market#trade). It starts with a five-minute BTC call at the current price. Select **Get firm quotes**.
+2. Enter a passphrase of 10 or more characters and choose **Create local wallet**. The app gets free Testnet XLM, exchanges it for USDC on Stellar and deposits $1,000 in your private balance.
+3. Select **Get firm quotes** again. Both dealers price the trade and prove their collateral. Pick a price. It is firm for two minutes.
+4. Select **Accept and pay**. Your browser proves that you can pay, and one transaction opens both sides.
 5. In **Portfolio**, select **What the chain sees**. The app fetches the transaction from Testnet and shows your terms beside the public record.
-6. Wait for expiry. The dealer settles about a minute later and the page updates by itself. You can also select **Settle privately** and do it yourself.
-7. In **Vault**, withdraw your payout to your public balance.
+6. Select **Leave early** to see what the dealers pay for your position right now, or wait for expiry. A dealer settles about a minute later and the page updates by itself.
+7. In **Vault**, withdraw any amount to any Stellar account that holds USDC.
 
-To trade with a person instead, choose **Someone I know** and follow the [two-wallet walkthrough](docs/guide.md#two-wallet-walkthrough).
+Choose **Sell** on the ticket to take the other side and earn the premium. To trade with a person instead, choose **Someone I know** and follow [the two-wallet walkthrough](docs/guide.md#trade-with-someone-you-know).
 
 ## Verify it on Testnet
 
-**Contract** · [`CAFYURSAWGORJF4EKVSTL7ZB3P7VK4JS7O5OQ7EWS7KZSUKFE7ZL4UKX`](https://lab.stellar.org/r/testnet/contract/CAFYURSAWGORJF4EKVSTL7ZB3P7VK4JS7O5OQ7EWS7KZSUKFE7ZL4UKX) on Stellar Testnet ([deployment](https://stellar.expert/explorer/testnet/tx/723a10f33fc415042b92f28c71a54a71378405d48dc15765e00e82f86cecd18e))
+**Contract** · [`CDMYZ2QWYQCVHSJW5Z6XFFRCD4UA3YVKCDB2QMX5LXQIWWE6WNFKWDRZ`](https://lab.stellar.org/r/testnet/contract/CDMYZ2QWYQCVHSJW5Z6XFFRCD4UA3YVKCDB2QMX5LXQIWWE6WNFKWDRZ) on Stellar Testnet ([deployment](https://stellar.expert/explorer/testnet/tx/9830ae464b8ae12e73a49f3f22ea3508fa582ae1bfb4a0bdda1ccdf6830e8345))
 
-We disclosed the terms of these throwaway trades from 30 December 2026 so that you can check the results by hand. Each covers 0.025 BTC for a $100 premium and a $500 payout cap.
+We disclosed the terms of these throwaway trades from 31 December 2026 so that you can check the results by hand. Each has a $20 premium and a $100 payout cap, paid in Testnet USDC.
 
-| BTC | Strike | Price at expiry | Open | Prices | Settle | Buyer withdrew | Seller withdrew |
-| --- | ---: | ---: | --- | --- | --- | ---: | ---: |
-| Put | $52,000 | $48,625.748725 | [6517966](https://stellar.expert/explorer/testnet/tx/1312ca0ff94bf956f444014eef12bb87062f1c2db5e9ee5b2e11b68491281ec9) | [6518030](https://stellar.expert/explorer/testnet/tx/8c06d4a6fb132df628e3eee9cf2ddf9ea6bde81bfec2bc7e2460ae470be829ca) | [6518033](https://stellar.expert/explorer/testnet/tx/ecf468cbc0390cc738bc52e456fc3775df6f8de763512c264c74ad18c662ee73) | [84.356281](https://stellar.expert/explorer/testnet/tx/81470aff45a45689f44d6af7ea52a69eca107ab4c138524d7249f62109c84a25) | [515.643719](https://stellar.expert/explorer/testnet/tx/67a0aceb0cf43566f5da1ab5dc6c3d39725b97b578fe0a16eeca1df4fa89d77b) |
-| Call | $40,000 | $48,605.510964 | [6517924](https://stellar.expert/explorer/testnet/tx/6d9dc3a609ea719befbe8f1fb60fac613f9c7ea9388321c275813f6b805a1182) | [6517958](https://stellar.expert/explorer/testnet/tx/e382809a34bd4ee4b5ea97eafe6bcbe7e518b884c3921b3da1ea615828ffc3d8) | [6517961](https://stellar.expert/explorer/testnet/tx/64157c49c526bdf59c41f891512d0184210157a13fc3ab0f842a3a5e425faa9c) | [215.137774](https://stellar.expert/explorer/testnet/tx/4de204092abcd93069a241807bc124d6ab4040f28df992f3428d30a84c3e3e65) | [384.862226](https://stellar.expert/explorer/testnet/tx/829c7dc123eaac42b3ebe76dc6d0f1916c113b5e3e7a0709bf08aaa4482ab550) |
+| BTC | Strike | Size | Price at expiry | Open | Prices | Settle | Buyer withdrew | Seller withdrew |
+| --- | ---: | ---: | ---: | --- | --- | --- | ---: | ---: |
+| Put | $51,200 | 0.195313 | $51,120.415412 | [6534286](https://stellar.expert/explorer/testnet/tx/6c329332002f99a7893d1519514a754d7cecd9de124134750b11fe19329df30e) | [6534337](https://stellar.expert/explorer/testnet/tx/98224dbf1535784a501ba2a812d3199e3242f479f85936b4f56c85462690e1b9) | [6534338](https://stellar.expert/explorer/testnet/tx/03670999e7d5d3baa29c8467c696b95397e3dd1235aabef75aa97fa3ab7ca77d) | [15.543904](https://stellar.expert/explorer/testnet/tx/72dbfba0062cf00c311b960a0028563ebadc93b88b56ea22135415275cb50a47) | [104.456096](https://stellar.expert/explorer/testnet/tx/2cd25c76bd5c7e7168df53f66f9a4b85b22f13482d0be72668e3d920e31beda2) |
+| Call | $51,210 | 0.195274 | $51,216.496601 | [6534344](https://stellar.expert/explorer/testnet/tx/edb54550825e7eb3126a50382918a7ab85659f74c69a2d06d01fce4242d8e4b8) | [6534397](https://stellar.expert/explorer/testnet/tx/e7f59b1fd4ea5f67aa4f3d09e515cfbb584f5ccfe7a906f2b03373b9a6885aa6) | [6534398](https://stellar.expert/explorer/testnet/tx/666f7194003d708d27203afff0d4debc3932cf453f56cf447b71bc15c85a45f3) | [1.268617](https://stellar.expert/explorer/testnet/tx/e149cb3071c95e8cc15e8f1de50a82608e0698e79536c919b92eebaf05647727) | [118.731383](https://stellar.expert/explorer/testnet/tx/8914ae22f5d4c643e480d0afa7770c52ec40d6d519f85d426191682f84b4ae49) |
+| Call, position sold | $51,140 | 0.195542 | $51,161.972222 | [6534230](https://stellar.expert/explorer/testnet/tx/616e354bf61f30f1dcb7e06ecd0382f4efa1b604c92f1dcb26b46f9bce077af0), sold [6534231](https://stellar.expert/explorer/testnet/tx/f71d283e6c73b3a0e2fa17900a5a940aeb08eb2c39ef03c00d56ce718b464dce) | [6534277](https://stellar.expert/explorer/testnet/tx/56c5686985ec25cae6290ab325f3366ead08d6e8665066302f239f193279aa29) | [6534278](https://stellar.expert/explorer/testnet/tx/5143ab3376540b500121cbafaad7f6b464b73364ad1b3463ebcb88981b0665fc) | [4.296492](https://stellar.expert/explorer/testnet/tx/379cf32fe57c0112e461c8c33372107c84d0efea6c5a6bf67e63ef37e964b236) | [115.703508](https://stellar.expert/explorer/testnet/tx/55cd1f57eaf861421cb029a9f4f2c0cefc9d6f86528a1a51fb540aaf5424b8bf) |
+| Call, closed early | $51,160 | 0.195465 | Not used | [6534221](https://stellar.expert/explorer/testnet/tx/894dd3af1d0ca0d079a110a671dba044cf2a39e362921a01e8b12e416a8816af) | None | [6534222](https://stellar.expert/explorer/testnet/tx/8e9e92d02481422a9a04b5054a20f3d931cfd7b5317a43429e848149c1d09ed2) | [35](https://stellar.expert/explorer/testnet/tx/f2a36b78770103f243f4f58829d83b2998be24416409d2546891c599c9381527) | [85](https://stellar.expert/explorer/testnet/tx/4ca18524f38ab266a865bcb723c17faa81d3fac0f9433e28b03a4f19eb38377a) |
 
-The put pays `(52,000 − 48,625.748725) × 0.025`, rounded down to six decimals: **84.356281**. The seller receives the rest of the $600 that both sides locked. Links under **Open**, **Prices** and **Settle** show ledger numbers.
+The put pays `(51,200 − 51,120.415412) × 0.195313`, rounded down to six decimals: **15.543904**. The seller receives the rest of the $120 that both sides locked. In the third trade, the buyer sold the position to somebody else before expiry, and the new holder got the payout. Links under **Open**, **Prices** and **Settle** show ledger numbers.
 
-Read any opening or settlement from your terminal, without a wallet:
+Read any of these transactions from your terminal, without a wallet:
 
 ```sh
-npm run inspect -- 1312ca0ff94bf956f444014eef12bb87062f1c2db5e9ee5b2e11b68491281ec9 ecf468cbc0390cc738bc52e456fc3775df6f8de763512c264c74ad18c662ee73
+npm run inspect -- 6c329332002f99a7893d1519514a754d7cecd9de124134750b11fe19329df30e 03670999e7d5d3baa29c8467c696b95397e3dd1235aabef75aa97fa3ab7ca77d
 ```
 
-Testnet's public RPC keeps about a week of history. To record a fresh trade with your own transactions, run `npm run accounts` and `npm run demo -- put`. It opens, settles and withdraws in 3 to 9 minutes. On the way it tries a forged proof, a replay, an early settlement, a second settlement, a redirected withdrawal and a second withdrawal, and checks that the contract refuses each one for the right reason.
+To make your own, run `npm run accounts` and `npm run demo -- put`. It opens, settles and withdraws in 3 to 9 minutes. `npm run demo -- close` leaves a trade early in under a minute. On the way they try a forged proof, a replay, an early settlement, a second settlement, a redirected withdrawal and a second withdrawal, and check that the contract refuses each one for the right reason.
 
-[Full results and measurements](VERIFICATION.md) · [Rebuild the contract from source](docs/guide.md#reproduce-the-contract-build)
+[Full results and measurements](VERIFICATION.md) · [Rebuild the contract from source](docs/guide.md#reproduce-the-contract-build) · [Check the proving keys](docs/guide.md#check-the-proving-keys)
 
 ## Who it's for
 
 A miner has to sell BTC next month to pay for electricity and wants protection against a fall. A put provides it, but on a public venue the order shows everyone the miner's price and size. Traders already avoid this: [research on equity options](https://doi.org/10.1017/S0022109000002234) found that informed traders split orders to hide among others, and [a study of Deribit](https://arxiv.org/abs/2109.02776) found that groups of Bitcoin option trades reveal expectations about price. On-chain venues such as [Opyn](https://github.com/opynfinance/GammaProtocol/blob/master/contracts/core/Otoken.sol#L20-L36) record the strike and option type in public.
 
-Option gives that miner a private quote, a counterparty whose money is already locked, and no margin calls.
+Option gives that miner competing private quotes for terms of up to a month, a counterparty whose money is already locked, a way out before expiry, and no margin calls.
 
 | | The two traders | Everyone else |
 | --- | --- | --- |
 | Asset, direction, strike, size, premium, cap | Yes | No |
 | Payout | Yes | Only as a commitment |
-| Expiry, deadline, time and fee payer | Yes | Yes |
+| Which deposit paid for the trade | Only their own | No. It could be any note in the vault |
+| Expiry, deadline, and when a trade opens or ends | Yes | Yes |
 | Deposits and withdrawals between a wallet and the vault | Yes | Yes, with amounts |
 
 ## How it works
@@ -78,24 +79,30 @@ Option gives that miner a private quote, a counterparty whose money is already l
 ```mermaid
 sequenceDiagram
     participant B as Buyer's browser
-    participant D as Dealer
+    participant D as Dealers
     participant C as Soroban contract
     participant O as Reflector and RedStone
     B->>D: Encrypted request
-    D->>B: Encrypted offer with a proof of collateral
+    D->>B: Encrypted offers, each with a proof of collateral
     B->>C: Both funding proofs in one transaction
     Note over C: Checks the proofs, stores one commitment
-    Note over B,O: Five minutes to seven days
+    opt Leave early
+        B->>D: What do you pay for this position?
+        D->>B: Firm price with a proof
+        B->>C: Both proofs end or transfer the trade
+    end
     C->>O: Prices of all 25 markets at expiry
     D->>C: Proof of the payout for the committed terms
     Note over C: Issues two private payout notes
 ```
 
-- **Private balances.** [The vault](contracts/src/vault.rs) stores commitments called notes. A proof shows that you own one of up to four candidate notes without saying which.
+- **Real money in and out.** [The vault](contracts/src/vault.rs) holds USDC and stores commitments called notes. A withdrawal pays any amount to any account, and its proof names the recipient, so nobody can redirect it.
+- **Hidden among everyone.** Every note is a leaf of [one Merkle tree](contracts/src/tree.rs). A proof shows that you own some note in it without saying which one.
 - **Full collateral.** The buyer locks the premium and the seller locks the largest possible payout in the same transaction. Nobody can be liquidated or fail to pay.
-- **Proofs verified on Stellar.** [The contract](contracts/src/verifier.rs) checks Groth16 proofs with Soroban's BN254 host functions. Opening a trade verifies two and uses about 85 million instructions.
-- **A dealer that runs the same code as you.** [The dealer](src/dealer) prices with Black–Scholes on recent volatility, adds a margin, and refuses trades outside its limits. It holds no special rights in the contract, and anyone can run one.
+- **A way out.** Your counterparty can buy you out, or anyone can take over your position. The other side doesn't have to agree, because its money is already locked.
+- **Dealers that compete.** [Each dealer](src/dealer) prices with Black–Scholes on measured volatility, charges more as its own risk grows, and runs the same code as your browser. Dealers have no special rights in the contract, and [anyone can run one](docs/guide.md#run-your-own-dealer).
 - **Settlement that hides the market.** The contract records the prices of all 25 markets, and the proof shows that the payout is right for one of them.
+- **No owner.** The contract has no administrator, no pause and no upgrade.
 
 ### Oracle safety
 
@@ -113,37 +120,37 @@ RedStone updates about once an hour on Testnet. When it has no price within two 
 
 | Command | What it checks | Needs |
 | --- | --- | --- |
-| `npm run check` | Formatting, types, unit tests, 16 real proofs with altered signals, 500 payouts and the production build | Nothing else |
-| `cd contracts && cargo test` | The contract with real proofs: the full lifecycle, replays, forged and aliased signals, refunds and oracle disputes | [rustup](https://rustup.rs) |
-| `npm run browser:offline` | Two browser wallets trade with each other and with the dealer against a simulated ledger | A running preview and `npx playwright install chromium` |
-| `npm run demo -- call` | A full trade on Testnet, with attacks | `npm run accounts` |
+| `npm run check` | Formatting, types, unit tests, 22 real proofs with altered signals and the production build | Nothing else |
+| `cd contracts && cargo test` | The contract with real proofs: the full lifecycle, early exits, replays, forged and aliased signals, refunds and oracle disputes | [rustup](https://rustup.rs) |
+| `npm run browser:offline` | Two browser wallets trade with each other and with both dealers, leave early and withdraw, against a simulated ledger | A running preview and `npx playwright install chromium` |
+| `npm run demo -- call` | A full trade on Testnet, with attacks. Also `put`, `close`, `sale` and `refund` | `npm run accounts` |
+| `npm run ceremony verify` | That the proving keys follow from the circuits, step by step | Network access |
 | `npm run browser:varial` | A Testnet trade signed by the real Varial wallet, formerly Freighter | `npm run live` and [a new wallet](docs/guide.md#test-with-the-varial-wallet) |
 
 [The workflow](.github/workflows/check.yml) runs the first three on every push. Contributors and coding agents can start with [AGENTS.md](AGENTS.md) and the [code map](docs/guide.md#code-map).
 
-## What is unfinished
+## Limits
 
 | Part | Current state |
 | --- | --- |
-| Money | Testnet only. Test USD is a credit issued by the contract and has no value. |
-| Audit | None. The proving keys come from a single-machine development setup, so whoever ran it could forge proofs. A real deployment needs a public ceremony. |
-| Privacy | The dealer knows the terms of its own trades, as any counterparty would. Few people use the vault today, so timing and amounts can link a wallet to a trade. The fee relay and RPC see network addresses. |
-| Dealer | One dealer with fixed limits: payouts up to $1,000 and seven days. It doesn't hedge its risk. |
-| Trading out | A position can't be sold or closed before expiry. |
-| Simulated parts | The landing page's payoff slider uses made-up prices. `npm run browser:offline` simulates the ledger. Charts show [saved prices](src/history.json) when the live feed is down, and trading stops until it recovers. |
-| Not tested | A real two-hour oracle outage on Testnet. Rust tests cover the refund with mock oracles and real proofs. |
+| Network | Stellar Testnet, where USDC has no value. Moving to Mainnet needs an audit, outside key contributors and real USDC. |
+| Audit | None. |
+| Proving keys | Public powers of tau, one contribution by the maintainer and a public beacon. Until outsiders contribute, you have to trust that the maintainer kept nothing. [Check every step](docs/guide.md#check-the-proving-keys). |
+| Privacy | Your counterparty knows the terms, and so do the dealers you ask. After a sale, the former holder still knows them. Few people use the vault today, so matching amounts and times can link a wallet to a trade. The fee relay and the RPC server see network addresses. |
+| Dealers | This site runs both dealers itself. Their loss limits are fixed and they don't hedge elsewhere. |
+| Loading | A wallet downloads every note to find its own. The first load takes about 10 seconds per 100,000 notes. |
+| Not seen on Testnet | A disagreement between the two oracles. Rust tests cover it with mock oracles and real proofs. |
 
 ## Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
-| Friendbot times out | Run the command again. It reuses the saved accounts. In a browser wallet, choose **Fund XLM** in Vault. |
-| "Varial not found" | Install or enable the extension and reload, or choose **Create local Testnet wallet**. |
-| "Dealer offline" on the ticket | Start the app with `npm run live`, not `npm run preview`. |
-| "The dealer is adding collateral" | Wait a minute. The dealer makes several deposits when it first starts. |
+| Friendbot times out | Run the command again. It reuses the saved accounts. |
+| "Varial not found" | Install or enable the extension and reload, or choose **Create local wallet**. |
+| The dealers are offline | Start the app with `npm run live`, not `npm run preview`. |
 | Live prices unavailable | The app retries every minute. Trading stays off until Reflector has a recent price. |
 | The browser can't find your vault | Use the same browser profile and address. `localhost` and `127.0.0.1` have separate storage. |
-| Port 3147 is in use | Stop the other process, or run `PORT=3200 npm run live`. |
+| A port is in use | Stop the other program, or run `PORT=3200 npm run live`. The dealers' ports, 3148 and 3149, are in `dealers.json`. |
 
 ## License
 

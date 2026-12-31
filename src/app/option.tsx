@@ -7,36 +7,55 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import deployment from "../deployment.json";
+import { contractLink, network } from "../network";
 import { unpack } from "../privacy";
-import { fmt, now, parseTrade, tickers, type Terms } from "../protocol";
+import {
+  fmt,
+  now,
+  other,
+  parseTrade,
+  stake,
+  STATUS,
+  tickers,
+  tradeId,
+  units,
+  type Side,
+  type Terms,
+} from "../protocol";
 import {
   allowed,
-  initialTicket,
   draftTerms,
   estimatePremium,
+  initialTicket,
+  positionValue,
   responseTicket,
   spotStrike,
   type Ticket,
 } from "../ticket";
-import { askDealer, isSameTrade } from "../vault/dealer-client";
-import type { Offer, RequestData } from "../vault/model";
-import { prepareOpening, prepareQuote, openPosition } from "../vault/trades";
+import { findOpen } from "../vault/bids";
+import { askDealers, isSameTrade } from "../vault/dealer-client";
+import { askToLeave, bidToClose, bidToTakeOver } from "../vault/exits";
+import type { Bid, Deal, Offer, Request, State } from "../vault/model";
+import { askToOpen, quoteOpening } from "../vault/trades";
 import { client } from "../vault/wallet";
 import { AppHeader } from "./app-header";
 import { Dialogs } from "./dialogs";
 import { Prism } from "./glass";
 import { Landing } from "./landing";
+import { MakeBid, ReviewAnswers, type Reviewable } from "./offers";
 import { Portfolio } from "./portfolio";
 import { Quotes } from "./quotes";
 import { summary, utc } from "./terms-view";
-import { useDealer } from "./use-dealer";
+import { useDealers } from "./use-dealers";
 import { useMarketData } from "./use-market-data";
 import { useNavigation } from "./use-navigation";
 import { useTask } from "./use-task";
 import { useVault } from "./use-vault";
 import { VaultView } from "./vault-view";
 import { Discover, Trade, type Partner } from "./widgets";
+
+const PERSON = "Your trading partner";
+const BID_SECONDS = 1800;
 
 export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   const task = useTask();
@@ -46,19 +65,21 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   const vault = useVault(task, navigation);
   const { state, connect } = vault;
   const { data, time, fresh } = useMarketData();
-  const dealer = useDealer();
-  const [choice, setChoice] = useState<Partner>("dealer");
+  const dealers = useDealers();
+  const [choice, setChoice] = useState<Partner>("dealers");
   const [draft, setTicket] = useState(initialTicket);
   const edited = useRef(false);
-  const [invitation, setInvitation] = useState<RequestData>();
-  const [offer, setOffer] = useState<Offer>();
+  // Somebody else's request, to open a trade or to leave one.
+  const [invitation, setInvitation] = useState<Request>();
+  const [leaving, setLeaving] = useState<Request>();
+  const [review, setReview] = useState<Reviewable>();
+  const [exitCode, setExitCode] = useState({ label: "", code: "" });
   const [code, setCode] = useState("");
 
-  const partner = dealer && !invitation ? choice : "peer";
-  const points = data.series[tickers[draft.i]] ?? [];
+  const partner = dealers.length && !invitation ? choice : "peer";
   const ticket: Ticket =
-    partner === "dealer"
-      ? { ...draft, premium: estimatePremium(draft, points, time) }
+    partner === "dealers"
+      ? { ...draft, premium: estimatePremium(draft, data, time) }
       : draft;
 
   // Start at the money once a live price arrives, unless the trader has
@@ -69,24 +90,19 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
     edited.current = true;
     setTicket((previous) => ({ ...previous, strike: spotStrike(spot) }));
   }, [data, fresh]);
-  function update(patch: Partial<Ticket>) {
+  function edit(next: (previous: Ticket) => Ticket) {
     edited.current = true;
-    setTicket((previous) => ({ ...previous, ...patch }));
+    setTicket(next);
   }
 
   function newRequest() {
     setInvitation(undefined);
     navigate("Trade");
   }
-  function select(i: number, examplePut?: boolean) {
+  function select(i: number) {
     const mark = data.series[tickers[i]]?.at(-1)?.[1];
     if (!mark) return;
-    const defaults =
-      examplePut === undefined
-        ? draft
-        : { ...initialTicket(), put: examplePut };
-    edited.current = true;
-    setTicket({ ...defaults, i, strike: spotStrike(mark) });
+    edit((previous) => ({ ...previous, i, strike: spotStrike(mark) }));
     newRequest();
   }
   function goVault() {
@@ -95,10 +111,14 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
   }
   function disconnect() {
     vault.lock();
-    setOffer(undefined);
+    setReview(undefined);
+    setLeaving(undefined);
     setCode("");
     newRequest();
   }
+  const share = (next: State, label: string, code: string) =>
+    vault.save({ ...next, links: [{ label, code }, ...next.links] });
+
   function action() {
     if (!state) return connect();
     const spot = data.series[tickers[ticket.i]]?.at(-1)?.[1];
@@ -106,98 +126,230 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
       setError("Price unavailable. Please retry after the next update.");
       return;
     }
-    if (partner === "dealer") {
-      void quoteFromDealer(draftTerms(ticket, spot, time, false));
+    const { side } = ticket;
+    if (partner === "dealers") {
+      void askForQuotes(draftTerms(ticket, spot, time, false), side);
       return;
     }
     void run(
       invitation ? "Proving collateral" : "Encrypting request",
       async () => {
         const terms = draftTerms(ticket, spot, time, !!invitation);
-        const outgoing = await prepareQuote(
-          client,
-          state,
-          terms,
-          invitation,
-          vault.choose,
-        );
+        const outgoing = invitation
+          ? await quoteOpening(
+              client,
+              vault.vaultState(),
+              invitation,
+              terms,
+              vault.choose,
+            )
+          : await askToOpen(vault.vaultState(), terms, side);
         const label = (invitation ? "Offer · " : "Request · ") + summary(terms);
-        const links = [{ label, code: outgoing.code }, ...state.links];
-        const saved = await vault.save({ ...outgoing.state, links });
+        await share(outgoing.state, label, outgoing.code);
         setInvitation(undefined);
         setCode("");
         navigate("Private Quotes");
-        setToast("Ready to share. Copy the code to your peer.");
-        await vault.sync(saved.session);
+        setToast("Ready to share. Copy the code to your partner.");
+        await vault.sync();
       },
     );
   }
-  const quoteFromDealer = (terms: Terms) =>
+
+  // Every dealer sees the same request. Show whatever each one answers.
+  async function collect(request: string) {
+    const opened = [];
+    const none = [];
+    for (const { dealer, code, error } of await askDealers(request)) {
+      const message =
+        code && (await unpack(vault.vaultState(), code).catch(() => undefined));
+      if (message && "reply" in message)
+        opened.push({ from: dealer, id: message.id, reply: message.reply });
+      else none.push({ from: dealer, reason: error });
+    }
+    return { opened, none };
+  }
+  const askForQuotes = (terms: Terms, side: Side) =>
     run("Checking your balance", async () => {
-      if (!state) return;
-      await vault.choose(terms.t[4]);
-      const request = await prepareQuote(
-        client,
-        state,
-        terms,
-        undefined,
-        vault.choose,
+      await vault.choose(stake(terms, side));
+      const asked = await askToOpen(vault.vaultState(), terms, side);
+      await vault.save(asked.state);
+      setBusy("The dealers are pricing and proving");
+      const { opened, none } = await collect(asked.code);
+      const answers = opened.flatMap(({ from, reply }) => {
+        if (reply.kind === "open" && isSameTrade(terms, reply.terms))
+          return [{ from, reply }];
+        none.push({ from, reason: "It changed the trade." });
+        return [];
+      });
+      if (!answers.length)
+        throw Error(none.map(({ from, reason }) => `${from}: ${reason}`)[0]);
+      // The buyer wants the lowest premium and the seller the highest.
+      const premium = (reply: Offer) => fmt(reply.terms.t[4]);
+      answers.sort(
+        (a, b) => (premium(a.reply) - premium(b.reply)) * (side === 0 ? 1 : -1),
       );
-      const saved = await vault.save(request.state);
-      setBusy("The dealer is pricing and proving");
-      const reply = await askDealer(request.code);
-      const message = await unpack(saved.session.v, reply);
-      if (!("offer" in message) || !isSameTrade(terms, message.offer.terms))
-        throw Error("The dealer changed the trade. Nothing was sent.");
-      setOffer(message.offer);
+      setReview({ kind: "open", answers, none });
       setModal("Review offer");
     });
+  const sell = (deal: Deal) =>
+    run("Asking the dealers for a price", async () => {
+      const asked = await askToLeave(vault.vaultState(), deal);
+      await vault.save(asked.state);
+      setExitCode({
+        label: "Leave · " + summary(deal.terms),
+        code: asked.code,
+      });
+      const { opened, none } = dealers.length
+        ? await collect(asked.code)
+        : { opened: [], none: [] };
+      const answers = opened.flatMap(({ from, id, reply }) =>
+        reply.kind === "exit" ? [{ from, id, reply }] : [],
+      );
+      answers.sort((a, b) => fmt(b.reply.price) - fmt(a.reply.price));
+      setReview({ kind: "exit", answers, none });
+      setModal("Leave early");
+    });
+  const askSomeone = () =>
+    run("Saving the code", async () => {
+      await share(vault.vaultState(), exitCode.label, exitCode.code);
+      navigate("Private Quotes");
+      setToast("Ready to share. Copy the code to your partner.");
+    });
+
   const load = () =>
     run("Decrypting", async () => {
-      if (!state) return;
-      const message = await unpack(state, code);
-      if ("req" in message) {
-        const { market } = parseTrade(message.req.terms);
-        const spot = data.series[tickers[market]]?.at(-1)?.[1];
-        if (!spot) throw Error("Market unavailable");
-        edited.current = true;
-        setTicket(responseTicket(message.req.terms, spot, time));
-        setInvitation(message.req);
-        navigate("Trade");
-      } else {
-        setOffer(message.offer);
+      const message = await unpack(vault.vaultState(), code);
+      if ("reply" in message) {
+        const { id, reply } = message;
+        setReview(
+          reply.kind === "open"
+            ? { kind: "open", answers: [{ from: PERSON, reply }], none: [] }
+            : {
+                kind: "exit",
+                answers: [{ from: PERSON, id, reply }],
+                none: [],
+              },
+        );
         setModal("Review offer");
+        return;
       }
+      const { request } = message;
+      const { market } = parseTrade(request.terms);
+      if (request.kind === "exit") {
+        const status = await client.ledger.status(tradeId(request.terms));
+        if (status !== STATUS.open)
+          throw Error("This position is no longer open.");
+        // Holding the other side decides what kind of bid this can be.
+        await vault.sync();
+        setLeaving(request);
+        setModal("Make a bid");
+        return;
+      }
+      const spot = data.series[tickers[market]]?.at(-1)?.[1];
+      if (!spot) throw Error("This market has no live price. Retry shortly.");
+      edit(() => responseTicket(request, spot, time));
+      setInvitation(request);
+      navigate("Trade");
+    });
+  const bid = (request: Request, price: string) =>
+    run("Proving your bid", async () => {
+      const { terms, side } = request;
+      const until = Math.min(now() + BID_SECONDS, terms.expiry - 60);
+      if (until <= now()) throw Error("This position is about to expire.");
+      const current = vault.vaultState();
+      const answer = findOpen(current, terms, other(side))
+        ? await bidToClose(client, current, request, units(price), until)
+        : await bidToTakeOver(
+            client,
+            vault.vaultState(),
+            request,
+            units(price),
+            until,
+            vault.choose,
+          );
+      await share(answer.state, "Bid · " + summary(terms), answer.code);
+      setLeaving(undefined);
+      setCode("");
+      navigate("Private Quotes");
+      setToast("Ready to share. Copy the code to your partner.");
     });
 
   const accept = (reply: Offer) =>
-    run("Proving premium", async () => {
-      if (!state) return;
+    run("Proving your payment", async () => {
       const { market, deadline } = parseTrade(reply.terms);
       if (deadline <= now())
         throw Error("This offer has expired. Request a new one.");
       if (!fresh || !allowed(data, market, Date.now()))
         throw Error("This market has no recent price. Retry shortly.");
-      const deal = await prepareOpening(client, state, reply, vault.choose);
-      const pending = { ...state, deals: [deal, ...state.deals] };
-      await vault.save(pending);
-      navigate("Portfolio");
-      setBusy("Opening on Testnet");
-      const opened = await openPosition(client, pending, deal);
-      const saved = await vault.save(opened);
+      await vault.accept(reply);
       setCode("");
-      setOffer(undefined);
-      await vault.sync(saved.session);
-      setToast("Position opened");
+      setReview(undefined);
     });
+  const leave = (id: string, reply: Bid) =>
+    run("Proving your consent", async () => {
+      if (reply.until <= now())
+        throw Error("This bid has expired. Request a new one.");
+      await vault.leave(id, reply);
+      setCode("");
+      setReview(undefined);
+      navigate("Portfolio");
+    });
+
+  function dialog() {
+    if (modal === "Make a bid" && leaving && state) {
+      const { terms, side } = leaving;
+      return (
+        <MakeBid
+          asked={leaving}
+          holdsOther={!!findOpen(state, terms, other(side))}
+          worth={positionValue(terms, side, data, time)}
+          busy={busy}
+          send={(price) => bid(leaving, price)}
+        />
+      );
+    }
+    if ((modal !== "Review offer" && modal !== "Leave early") || !review)
+      return undefined;
+    return (
+      <>
+        {review.answers.length > 0 ? (
+          <ReviewAnswers
+            review={review}
+            time={time}
+            busy={busy}
+            accept={accept}
+            leave={leave}
+          />
+        ) : (
+          <>
+            <p>No dealer made a bid right now.</p>
+            {review.none.map(({ from, reason }) => (
+              <small key={from}>
+                {from}: {reason}
+              </small>
+            ))}
+          </>
+        )}
+        {modal === "Leave early" && (
+          <button className="secondary" disabled={!!busy} onClick={askSomeone}>
+            Ask someone I know instead
+          </button>
+        )}
+      </>
+    );
+  }
+
   if (tab === "Home")
     return (
       <Landing
         data={data}
-        fresh={!!fresh}
+        fresh={fresh}
         time={time}
         open={navigate}
-        select={select}
+        start={(example) => {
+          edit(() => example);
+          newRequest();
+        }}
       />
     );
   const refreshButton = (
@@ -221,10 +373,11 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
       <main className="terminal">
         {tab === "Trade" && invitation && (
           <div className="banner">
-            Seller view · Buyer requested {summary(invitation.terms)} ·{" "}
-            {fmt(invitation.terms.t[3])} units · {utc(invitation.terms.expiry)}.
-            Check the quantity and expiry before sending. The entire funding
-            note is reserved locally for up to 30 minutes.{" "}
+            {invitation.side === 0 ? "A buyer" : "A seller"} asks for a price ·{" "}
+            {summary(invitation.terms)} · {fmt(invitation.terms.t[3])} units ·{" "}
+            {utc(invitation.terms.expiry)}. Check the quantity and expiry before
+            sending. The money behind your offer is reserved for up to 30
+            minutes.{" "}
             <button onClick={() => setInvitation(undefined)}>Cancel</button>
           </div>
         )}
@@ -234,8 +387,8 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
             ticket={ticket}
             fresh={fresh}
             time={time}
-            update={update}
-            dealer={dealer}
+            update={(patch) => edit((previous) => ({ ...previous, ...patch }))}
+            dealers={dealers}
             partner={partner}
             setPartner={setChoice}
             pick={() => {
@@ -247,7 +400,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
           />
         )}
         {tab === "Discover" && (
-          <Discover data={data} time={time} fresh={!!fresh} select={select} />
+          <Discover data={data} time={time} fresh={fresh} select={select} />
         )}
         {!["Trade", "Discover"].includes(tab) && (
           <div className="screen">
@@ -257,10 +410,10 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
                 <h1>{tab}</h1>
                 <p className="lede">
                   {tab === "Vault"
-                    ? "Manage test USD and back up your private notes."
+                    ? "Hold USDC privately, and back up your keys."
                     : tab === "Portfolio"
-                      ? "Track open positions, settlement and payouts."
-                      : "Exchange encrypted requests and offers with a trading partner."}
+                      ? "Track open positions, leave them early and collect payouts."
+                      : "Trade with someone you know through encrypted codes."}
                 </p>
               </div>
               {state && refreshButton}
@@ -277,7 +430,7 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
                       ? "See your positions"
                       : "Open your inbox"}
                 </h2>
-                <p>Connect Varial or create a local Testnet wallet.</p>
+                <p>Connect Varial or create a local wallet.</p>
                 <button className="primary" onClick={connect}>
                   Connect wallet
                 </button>
@@ -293,10 +446,12 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
             ) : tab === "Portfolio" ? (
               <Portfolio
                 deals={state.deals}
+                data={data}
                 time={time}
                 busy={busy}
                 newRequest={newRequest}
                 retryOpen={vault.retryOpen}
+                sell={sell}
                 finish={vault.finish}
                 openVault={() => navigate("Vault")}
               />
@@ -314,13 +469,9 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
         )}
         <footer>
           <span>
-            <ShieldCheck size={15} /> Stellar Testnet · Test assets only
+            <ShieldCheck size={15} /> Stellar {network.name} · USDC
           </span>
-          <a
-            href={"https://lab.stellar.org/r/testnet/contract/" + deployment.id}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <a href={contractLink} target="_blank" rel="noreferrer">
             View contract <ArrowUpRight size={14} />
           </a>
         </footer>
@@ -331,12 +482,11 @@ export default function Option({ initial }: { initial: "Home" | "Discover" }) {
           setModal={setModal}
           busy={busy}
           data={data}
-          time={time}
           select={select}
-          offer={offer}
-          accept={accept}
           onLogin={vault.login}
-        />
+        >
+          {dialog()}
+        </Dialogs>
       )}
       {(error || busy || toast) && (
         <div role="status" className={"notice " + (error ? "error" : "")}>

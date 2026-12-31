@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage } from "node:http";
+import { createLimiter } from "../server/limits";
 import { isRecord } from "../validation";
 import type { Dealer } from "./dealer";
-import { MAX_CAP_USD, MAX_DAYS, Refusal } from "./policy";
+import { Refusal } from "./policy";
+import type { Profile } from "./profile";
 
 const MAX_BODY_BYTES = 12_000;
 const MAX_QUOTES_PER_MINUTE = 30;
@@ -26,23 +28,22 @@ async function readCode(req: IncomingMessage) {
 }
 
 export function createDealerServer(
-  { quote }: Pick<Dealer, "quote">,
+  { quote, ready }: Pick<Dealer, "quote" | "ready">,
+  { name, maxCap, maxDays }: Pick<Profile, "name" | "maxCap" | "maxDays">,
   now: () => number,
   log: (...message: unknown[]) => void,
 ) {
-  let resetAt = 0;
-  let quotes = 0;
+  const allow = createLimiter(
+    { perClient: MAX_QUOTES_PER_MINUTE, total: MAX_QUOTES_PER_MINUTE },
+    now,
+  );
 
   async function answer(req: IncomingMessage): Promise<[number, unknown]> {
     if (req.method === "GET" && req.url === "/status")
-      return [200, { maxCap: MAX_CAP_USD, maxDays: MAX_DAYS }];
+      return [200, { name, maxCap, maxDays, ready: ready() }];
     if (req.method !== "POST" || req.url !== "/quote")
       return [404, { error: "Not found" }];
-    if (now() >= resetAt) {
-      quotes = 0;
-      resetAt = now() + 60;
-    }
-    if (++quotes > MAX_QUOTES_PER_MINUTE)
+    if (!allow())
       return [429, { error: "The dealer is busy. Retry in one minute." }];
     try {
       return [200, { code: await quote(await readCode(req)) }];

@@ -1,16 +1,18 @@
 import type { Proof } from "../protocol";
 import { isRecord } from "../validation";
 
-type RelayCommand =
+export type RelayCommand =
   | ["open", Proof, Proof]
+  | ["close", Proof, Proof]
+  | ["transfer", Proof, Proof]
   | ["settle", Proof]
-  | ["withdraw", string, Proof]
+  | ["spend", string, Proof]
   | ["sample", number];
 
 export type Relay = (...command: RelayCommand) => Promise<string>;
 
 export const RELAY_UNCONFIRMED =
-  "Testnet could not confirm this operation. Sync the vault and check the quote deadline before retrying.";
+  "The network could not confirm this operation. Sync the vault and check the quote's deadline before you retry.";
 
 export function createRelayClient(url: string): Relay {
   return async (...[method, ...args]) => {
@@ -20,7 +22,7 @@ export function createRelayClient(url: string): Relay {
       body: JSON.stringify({ method, args }),
     });
     if (response.status === 429)
-      throw Error("Sponsor busy. Retry in one minute.");
+      throw Error("The fee sponsor is busy. Retry in one minute.");
     const result: unknown = await response.json();
     if (response.ok && isRecord(result) && typeof result.hash === "string")
       return result.hash;

@@ -15,6 +15,8 @@ export type Dialog =
   | "Connect wallet"
   | "Unlock vault"
   | "Review offer"
+  | "Leave early"
+  | "Make a bid"
   | "Restore backup";
 
 function activeTab({ pathname, hash }: Location): Tab {

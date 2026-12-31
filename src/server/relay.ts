@@ -1,68 +1,82 @@
 import type { xdr } from "@stellar/stellar-sdk";
 import { calls } from "../chain";
 import { ContractError } from "../contract-errors";
-import { isScalar, MARKET_COUNT, type Proof } from "../protocol";
-import { RELAY_UNCONFIRMED } from "../vault/relay-client";
+import {
+  isProof,
+  MARKET_COUNT,
+  type Proof,
+  type SIGNAL_COUNTS,
+} from "../protocol";
+import { isRecord } from "../validation";
+import { RELAY_UNCONFIRMED, type RelayCommand } from "../vault/relay-client";
+import { clientAddress, createLimiter } from "./limits";
 import { sameHost } from "./same-host";
 import { isExpiry } from "./snapshots";
 
-// The keeper and the dealer share this limit with every browser.
-const MAX_REQUESTS_PER_MINUTE = 30;
+// The keeper and the dealers share the total with every browser.
+const LIMITS = { perClient: 20, total: 90 };
 const MAX_BODY_BYTES = 12_000;
 const MAX_SAMPLE_AGE_SECONDS = 86_400;
 
-function isProof(input: unknown): input is Proof {
-  if (!input || typeof input !== "object") return false;
-  return (
-    "p" in input &&
-    typeof input.p === "string" &&
-    "s" in input &&
-    Array.isArray(input.s) &&
-    input.s.every(isScalar)
-  );
-}
-
-type Command = { operation: xdr.Operation; expiry?: number };
-
-// Sponsor only the four public operations. Always build the XDR locally.
-function parseCommand(input: unknown, time: number): Command {
-  if (
-    !input ||
-    typeof input !== "object" ||
-    !("method" in input) ||
-    !("args" in input) ||
-    !Array.isArray(input.args)
-  )
+// Accept only the venue's own operations in the form its clients send them.
+export function parseCommand(input: unknown, time: number): RelayCommand {
+  if (!isRecord(input) || !Array.isArray(input.args))
     throw Error("Invalid relay request");
-
+  const { method } = input;
   const args: unknown[] = input.args;
   const [first, second] = args;
-  switch (input.method) {
-    case "open": {
-      if (args.length !== 2 || !isProof(first) || !isProof(second)) break;
-      const expiry = Number(first.s[3]);
-      if (!isExpiry(expiry) || first.s[3] !== second.s[3]) break;
-      return { operation: calls.open(first, second), expiry };
-    }
-    case "settle":
-      if (args.length === 1 && isProof(first))
-        return { operation: calls.settle(first) };
-      break;
-    case "withdraw":
-      if (args.length === 2 && typeof first === "string" && isProof(second))
-        return { operation: calls.withdraw(first, second) };
-      break;
-    case "sample":
-      if (
-        args.length === 1 &&
-        isExpiry(first) &&
-        first <= time &&
-        first > time - MAX_SAMPLE_AGE_SECONDS
-      )
-        return { operation: calls.sample(first, 0, MARKET_COUNT) };
-      break;
+  if (args.length === 2) {
+    const [one, two] = [first, second] as [Proof, Proof];
+    const are = (a: Circuit, b: Circuit) =>
+      isProof(first, a) && isProof(second, b);
+    if (
+      method === "open" &&
+      are("fund", "fund") &&
+      isExpiry(expiryOf(one)) &&
+      expiryOf(one) === expiryOf(two)
+    )
+      return [method, one, two];
+    if (method === "close" && are("close", "close")) return [method, one, two];
+    if (method === "transfer" && are("transfer", "spend"))
+      return [method, one, two];
+    if (
+      method === "spend" &&
+      typeof first === "string" &&
+      isProof(second, "spend")
+    )
+      return [method, first, second];
+  }
+  if (args.length === 1) {
+    if (method === "settle" && isProof(first, "settle")) return [method, first];
+    if (
+      method === "sample" &&
+      isExpiry(first) &&
+      first <= time &&
+      first > time - MAX_SAMPLE_AGE_SECONDS
+    )
+      return [method, first];
   }
   throw Error("Unsupported relay operation");
+}
+
+type Circuit = keyof typeof SIGNAL_COUNTS;
+const expiryOf = (funding: Proof) => Number(funding.s[4]);
+
+export function operationOf(command: RelayCommand): xdr.Operation {
+  switch (command[0]) {
+    case "open":
+      return calls.open(command[1], command[2]);
+    case "close":
+      return calls.close(command[1], command[2]);
+    case "transfer":
+      return calls.transfer(command[1], command[2]);
+    case "spend":
+      return calls.spend(command[1], command[2]);
+    case "settle":
+      return calls.settle(command[1]);
+    case "sample":
+      return calls.sample(command[1], 0, MARKET_COUNT);
+  }
 }
 
 type Send = (operation: xdr.Operation) => Promise<string>;
@@ -70,20 +84,14 @@ type Send = (operation: xdr.Operation) => Promise<string>;
 export function createRelay(
   now: () => number,
   schedule: (expiry: number) => Promise<void>,
+  send: Send,
 ) {
-  let queue = Promise.resolve();
-  let resetAt = 0;
-  let hits = 0;
+  const allow = createLimiter(LIMITS, now);
 
-  return async function relay(req: Request, send: Send) {
+  return async function relay(req: Request) {
     if (!sameHost(req)) return new Response(null, { status: 403 });
-    const time = now();
-    if (time >= resetAt) {
-      hits = 0;
-      resetAt = time + 60;
-    }
     if (
-      ++hits > MAX_REQUESTS_PER_MINUTE ||
+      !allow(clientAddress(req)) ||
       Number(req.headers.get("content-length")) > MAX_BODY_BYTES
     )
       return new Response(null, { status: 429 });
@@ -91,20 +99,15 @@ export function createRelay(
       const body = await req.arrayBuffer();
       if (body.byteLength > MAX_BODY_BYTES)
         return new Response(null, { status: 429 });
-      const { operation, expiry } = parseCommand(
+      const command = parseCommand(
         JSON.parse(new TextDecoder().decode(body)),
-        time,
+        now(),
       );
-      // A failed submission must not stall later users of the same sponsor.
-      const job = queue.then(() => send(operation));
-      queue = job.then(
-        () => {},
-        () => {},
-      );
-      const hash = await job;
-      if (expiry !== undefined) {
+      const hash = await send(operationOf(command));
+      if (command[0] === "open") {
         // This trade is already open. A local filesystem error must not
-        // encourage the buyer to send the same transaction again.
+        // encourage the trader to send the same transaction again.
+        const expiry = expiryOf(command[1]);
         try {
           await schedule(expiry);
         } catch {
