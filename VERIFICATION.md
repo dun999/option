@@ -51,8 +51,12 @@ Reflector lists MATIC on Testnet but never has a price for it, so `npm run demo 
 | --- | ---: | --- |
 | Open | [6534176](https://stellar.expert/explorer/testnet/tx/5b51790355f7d868f8a9ba6bf01fc08aa4fde9c0a6ef6c050fee0ede5c639c4f) | $120 locked |
 | Record prices after expiry | [6534218](https://stellar.expert/explorer/testnet/tx/5f07b34a3031d66afbb739ee7c9b6c37e3780f00eacbedee2caef1dfa82efa26) | Nothing recorded for MATIC. The contract refused a refund |
+| Record prices after the two-hour window | [6535655](https://stellar.expert/explorer/testnet/tx/7dc261c625fe90acd5318cc11c1b174b8a33450d14cf3515ef7939e83a9bab0f) | Still no price for MATIC |
+| Settle | [6535656](https://stellar.expert/explorer/testnet/tx/228e3e675f8673db77b6a20148c14682baf6769e2d1286e4980c0c05f3035b19) | Refunded. The contract refused a second settlement |
+| Buyer withdrew | [6535658](https://stellar.expert/explorer/testnet/tx/b96f4764f34a096464c97b65a7b2ec5e810137de8bcf3b397b894cd0d65ed5d5) | $20, the premium |
+| Seller withdrew | [6535660](https://stellar.expert/explorer/testnet/tx/6c6bd4550d2d4885906218000ca212e5fdca3bc6aeb3d10a01eca46ae96faa63) | $100, the locked cap |
 
-The refund becomes possible when the two-hour window closes, at 07:25 UTC. This record will be completed then.
+The window closed at 07:25 UTC. Each side got back exactly what it had locked, $120 in total.
 
 ## Trades in the browser
 
@@ -71,7 +75,7 @@ Both checks ran in headless Chromium against `npm run live`, with real dealers a
 | Dealer [settles](https://stellar.expert/explorer/testnet/tx/b1ca11d0f28c2eeb5949e5219f2ee3a38b2e6dcaeabd97cd375f265f75538917) by itself, and the page updates | 57 s after expiry |
 | Withdraw the whole balance | 8 s |
 
-This five-minute BTC call finished below its $51,207.73 strike, so the buyer lost the premium. It ran against the container below. A second run against `npm run live` took 23, 4 and 5 seconds for the first three steps.
+This five-minute BTC call finished below its $51,207.73 strike, so the buyer lost the premium. It ran against the container below. A second run against `npm run live` took 23, 4 and 5 seconds for the first three steps. A third, from a fresh clone with no settings, took 16, 4 and 6 seconds to [open](https://stellar.expert/explorer/testnet/tx/8889e2114fe9f42c831c45951f87d1241fedb73aceb49846db245a206a229087). It settled 71 seconds after expiry and withdrew the whole balance.
 
 The browser reported no errors.
 
@@ -87,20 +91,20 @@ Stellar archives storage that nobody extends. We ran the keeper's check with a h
 
 | Step | CPU instructions | Network fee |
 | --- | ---: | ---: |
-| Deposit | 31 million | 0.02 XLM |
+| [Deposit](https://stellar.expert/explorer/testnet/tx/33cedf8f7e678265ad9c242a4fec62b3522ecd75cbe340f8f98347d1fc640ae8) | 31 million | 0.02 XLM |
 | Open, with two proofs | 88 million | 0.16 XLM |
 | Close early | 85 million | 0.02 XLM |
 | Sell a position | 87 million | 0.13 XLM |
-| Record prices for 25 markets | 26 million | 0.005 XLM |
+| Record prices for 25 markets | 26 million | 0.48 XLM |
 | Settle | 67 million | 0.02 XLM |
 | Withdraw | 58 million | 0.08 XLM |
 
-Stellar allows 400 million instructions per transaction. Each number comes from one transaction above, and fees depend on the storage that a step adds. A funding proof takes about 1.2 seconds in desktop Chromium on an Apple silicon Mac.
+Stellar allows 400 million instructions per transaction. The other rows come from transactions above. Fees depend mostly on storage rent. Recording prices cost 0.005 XLM instead of 0.48 in the put trade, and the first opening after the deployment paid 61.57 XLM, almost all of it rent that keeps the contract from being archived. A funding proof takes about 1.2 seconds in desktop Chromium on an Apple silicon Mac.
 
 ## Automated checks
 
 - **Contract:** 23 Rust tests with real proofs. Only the oracles are mocks.
-- **App:** 58 unit tests, then 22 real proofs in full trades, each of which fails when a signal changes.
+- **App:** 61 unit tests, then 22 real proofs in full trades, each of which fails when a signal changes.
 - **Browser:** the trades above against a simulated ledger with real dealers and proofs, a layout check at 17 widths from 320 to 1,600 pixels with and without prices, and an animation check.
 
 ## Known gaps
@@ -108,6 +112,8 @@ Stellar allows 400 million instructions per transaction. Each number comes from 
 - The two oracles have never disagreed on Testnet, so a held price is only tested with mock oracles.
 - Nobody outside the project has reviewed the contract or the circuits, or contributed to the proving keys.
 - The real Varial wallet (formerly Freighter) was last tested on 30 December 2026 with the previous version. That run covered connecting, declining and signing. The deposits it signs have changed since, and the test needs a person: `npm run browser:varial`.
+- The other five wallets have no recorded test with a real signature. From the app, the real Albedo and xBull windows opened and cancelling worked. Rabet, Hana and Scopuly were only checked with simulated extensions or with none installed.
+- BTC, ETH and XLM have a second price source. The other 22 markets rely on Reflector alone.
 
 ## Earlier versions
 

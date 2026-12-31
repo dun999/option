@@ -6,6 +6,8 @@ Option is for traders who want to hedge or take a position without publishing th
 
 Buyers pay a premium for exposure to a larger amount of crypto, forex or gold. Sellers lock the maximum payout. Both sides fund the trade upfront, so there are no margin calls or liquidations. The buyer can lose the entire premium and the payout is capped.
 
+![The trade ticket with a live BTC price, the payoff at expiry and the terms of a call](docs/trade.png)
+
 [How to run](#how-to-run) · [Make a trade](#make-a-trade) · [Why Stellar](#why-stellar) · [Testnet evidence](#verify-it-on-testnet) · [Wallets](#stellar-wallets)
 
 ## How to run
@@ -68,14 +70,14 @@ The home page shows a BTC call with deliberately disclosed terms. The buyer paid
 
 ## Stellar wallets
 
-The local wallet covers the full walkthrough. To use another wallet, select **Connect wallet** and enter a new local vault passphrase. Choose **Varial (formerly Freighter), xBull, Albedo, Rabet, Hana or Scopuly**, then click the corresponding **Connect** button. Use a single-signer Stellar account starting with `G` and a wallet version that supports Testnet and Soroban transactions.
+The local wallet covers the full walkthrough. To use another wallet, select **Connect wallet** and enter a new local vault passphrase. Choose **Varial (formerly Freighter), xBull, Albedo, Rabet, Hana or Scopuly**, then click the corresponding **Connect** button. Use a single-signer Stellar account starting with `G` and a wallet version that supports Testnet and Soroban transactions. Only Varial has a recorded test with the real wallet, on the previous version of Option. See [known gaps](VERIFICATION.md#known-gaps).
 
 In **Vault**, create the Testnet account with free XLM if needed, then **Exchange** XLM and **Deposit** USDC. Approve each transaction in the wallet. The wallet signs the public funding steps. The browser keeps the private notes. Save an **Encrypted backup** after each balance change. Reconnecting the wallet alone cannot recover the notes.
 
 ## Limits and troubleshooting
 
 - **Privacy.** The quote server, requested dealers and anyone with a request code can read the request. Both traders know the agreed terms. Expiry, transaction timing, deposits and withdrawals are public. Matching times and amounts can link activity.
-- **Trust.** Both default dealers run locally. The contract is unaudited and the proving keys have one contributor. See the [key ceremony](docs/guide.md#check-the-proving-keys).
+- **Trust.** Both default dealers run locally. The contract is unaudited and the proving keys have one contributor. Only BTC, ETH and XLM have a second price source. See the [key ceremony](docs/guide.md#check-the-proving-keys).
 - **Funding interrupted.** If startup fails, rerun `npm run live` to reuse the generated accounts. If browser funding stops, open **Vault → Sync** and check balances before retrying. Never resend an unconfirmed transaction.
 - **No quotes.** Wait for live prices and both dealers. Use `npm run live` for trading. `npm run preview` starts only the website.
 - **Port occupied.** Free ports 3147–3149 or change the web port with `PORT=3200 npm run live` and the dealer ports in [dealers.json](dealers.json).
